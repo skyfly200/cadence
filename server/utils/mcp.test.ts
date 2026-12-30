@@ -57,13 +57,13 @@ describe('protocol', () => {
       const r = await handleMcp(deps, { auth, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } });
       return (r as { body: { result: { tools: { name: string }[] } } }).body.result.tools.map((t) => t.name).sort();
     };
-    expect(await names(ro)).toEqual(['whats_next']);
-    expect(await names(rw)).toEqual(['capture', 'complete', 'log_kept', 'whats_next']);
+    expect(await names(ro)).toEqual(['list_tasks', 'whats_next']);
+    expect(await names(rw)).toEqual(['add_tasks', 'capture', 'complete', 'list_tasks', 'log_kept', 'whats_next']);
     expect(TOOLS.every((t) => t.annotations.destructiveHint === false)).toBe(true);
   });
   it('refuses a write tool on a read-only connection and an unknown tool', async () => {
     const { call, store, capture } = setup({ nodes: [stretch] });
-    for (const name of ['capture', 'log_kept', 'complete']) {
+    for (const name of ['capture', 'add_tasks', 'log_kept', 'complete']) {
       const r = await call(ro, name, { text: 'x', name: 'Stretch' });
       expect(isError(r)).toBe(true);
       expect(text(r)).toBe('This connection is read only.');
@@ -227,5 +227,42 @@ describe('publicSlice', () => {
     expect(g.nodes.map((x) => x.id)).toEqual(['a']);
     expect(g.links).toEqual([]);
     expect(g.occurrences.map((o) => o.nodeId)).toEqual(['a']);
+  });
+});
+
+describe('add_tasks and list_tasks', () => {
+  const zone = 'America/Denver';
+  const tasks = [
+    { title: 'Print the calyx plate', project: 'Hyphi', priority: 'high', minutes: 60, notes: 'From Claude', key: 'claude:ua1921dc4' },
+    { title: 'Fix the door', project: 'Bus', priority: 'low' },
+    { title: 'Name for Caustics', project: 'Caustics', priority: 'someday' },
+    { title: 'Order the Stem parts', project: 'Hyphi', due: '2026-10-05' },
+  ];
+  it('adds to Later, keeps project, priority and source, and puts a due date on its own day', async () => {
+    const { call, store } = setup();
+    expect(text(await call(rw, 'add_tasks', { tasks, timezone: zone }))).toBe('Added 4.');
+    expect(store.slice.nodes[0]).toMatchObject({ kind: 'idea', title: 'Print the calyx plate', category: 'Hyphi', priority: 'high', estimateMinutes: 60, notes: 'From Claude', private: false });
+    expect(store.slice.nodes[3]).toMatchObject({ kind: 'commitment', deadline: '2026-10-06T05:59:00.000Z', plannedFor: null });
+    expect(store.slice.occurrences.every((o) => o.type === 'captured' && o.source === 'claude')).toBe(true);
+    const list = text(await call(ro, 'list_tasks', { timezone: zone }));
+    expect(list).toBe('Today:\n- nothing\n\n2026-10-05:\n- Order the Stem parts\n\nLater, Bus:\n- Fix the door [low]\n\nLater, Hyphi:\n- Print the calyx plate (1 h) [high]\n\nLater, someday:\n- Name for Caustics');
+  });
+  it('adds nothing the second time, even after the words change at the source, and never edits what is there', async () => {
+    const { call, store } = setup();
+    await call(rw, 'add_tasks', { tasks });
+    const before = JSON.stringify(store.slice);
+    expect(text(await call(rw, 'add_tasks', { tasks }))).toBe('Nothing new. 4 were here already.');
+    expect(text(await call(rw, 'add_tasks', { tasks: [{ ...tasks[0], title: 'Print the calyx test plate', priority: 'low' }] }))).toBe('Nothing new. 1 was here already.');
+    expect(JSON.stringify(store.slice)).toBe(before);
+  });
+  it('drops bad shapes, refuses an empty or huge list, and hides Private tasks', async () => {
+    const { call, store } = setup({ nodes: [commitment('p1', { title: 'A secret thing', private: true })] });
+    expect(isError(await call(rw, 'add_tasks', { tasks: [] }))).toBe(true);
+    expect(isError(await call(rw, 'add_tasks', { tasks: 'x' }))).toBe(true);
+    expect(isError(await call(rw, 'add_tasks', { tasks: [{ title: ' ' }, null, 7] }))).toBe(true);
+    expect(isError(await call(rw, 'add_tasks', { tasks: Array.from({ length: 101 }, (_, i) => ({ title: `t${i}` })) }))).toBe(true);
+    expect(text(await call(rw, 'add_tasks', { tasks: [{ title: 'Ok', priority: 'urgent', due: '2026-02-31', minutes: 'ten' }] }))).toBe('Added 1.');
+    expect(store.slice.nodes.at(-1)).toMatchObject({ kind: 'idea', priority: null, estimateMinutes: null });
+    expect(text(await call(ro, 'list_tasks'))).not.toContain('secret');
   });
 });

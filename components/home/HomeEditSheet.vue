@@ -133,6 +133,13 @@
             <option v-for="t in tagChoices" :key="t" :value="t">{{ t }}</option>
           </select>
         </div>
+        <div v-if="node.kind === 'idea' || isParked">
+          <label class="text-sm font-medium" for="edit-priority">Priority</label>
+          <select id="edit-priority" v-model="draft.priority" class="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-stone-50 px-2 text-[16px] outline-none dark:border-white/10 dark:bg-dusk">
+            <option value="">None</option>
+            <option v-for="p in PRIORITIES" :key="p" :value="p">{{ p.charAt(0).toUpperCase() + p.slice(1) }}</option>
+          </select>
+        </div>
         <div v-if="node.kind === 'idea'">
           <label class="text-sm font-medium" for="edit-est">Time guess (min)</label>
           <input id="edit-est" v-model.number="draft.estimateMinutes" type="number" min="1" placeholder="30" class="mt-1 min-h-[44px] w-full rounded-xl border border-stone-200 bg-stone-50 px-3 text-[16px] outline-none dark:border-white/10 dark:bg-dusk" />
@@ -184,11 +191,12 @@
 import { computed, ref, watch, reactive } from 'vue';
 import { Trash2, X } from 'lucide-vue-next';
 import { useGraphStore } from '~/stores/graph';
-import { PERIODS, type Commitment, type Idea, type Node, type Period } from '~/lib/domain';
+import { PERIODS, type Commitment, type Idea, type Node, type Period, type TaskPriority } from '~/lib/domain';
 import { dependencyOptions, placeOf, toDatetimeLocal, wouldCreateCycle } from '~/lib/home/edit';
 import { cleanLink } from '~/lib/home/apps';
 import { tagOptions } from '~/lib/home/heap';
 import { getTags } from '~/lib/home/prefs';
+import { PRIORITIES } from '~/lib/home/task-import';
 
 const props = defineProps<{ open: boolean; nodeId: string | null }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'deleted'): void }>();
@@ -216,6 +224,7 @@ const draft = reactive({
   private: false,
   slog: false,
   backlog: false,
+  priority: '' as TaskPriority | '',
   category: '',
   estimateMinutes: null as number | null,
 });
@@ -236,6 +245,7 @@ watch(
     draft.private = node.value.private;
     draft.slog = node.value.kind === 'commitment' && node.value.slog;
     draft.backlog = node.value.backlog === true;
+    draft.priority = node.value.priority ?? '';
     draft.category = node.value.category ?? '';
     draft.estimateMinutes = node.value.estimateMinutes ?? null;
     linkError.value = '';
@@ -312,6 +322,7 @@ function save() {
   if (node.value.kind === 'idea' || node.value.kind === 'commitment') {
     input.category = draft.category || null;
     input.backlog = draft.backlog;
+    input.priority = draft.priority || null;
   }
   if (node.value.kind === 'idea') {
     input.estimateMinutes = draft.estimateMinutes || null;

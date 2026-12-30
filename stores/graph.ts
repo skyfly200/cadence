@@ -15,6 +15,7 @@ import { getPressedPages, getSeasonDraft, resolveHemisphere, savePressedPages, s
 import type { Hemisphere } from '~/lib/domain';
 import { attachable, movedOrder, newGoal, newStep, partOf } from '~/lib/home/goal-edit';
 import { importedTaskIds } from '~/lib/home/import';
+import { planImport, type ImportItem } from '~/lib/home/task-import';
 import { quickKind, type QuickKind } from '~/lib/home/quick-kind';
 import { matchTag, openBlockers } from '~/lib/home/heap';
 import { getExtrasOn, getTags } from '~/lib/home/prefs';
@@ -83,7 +84,7 @@ export const useGraphStore = defineStore('graph', () => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let changed = false;
     nodes.value = nodes.value.map((n) => {
-      if (n.kind !== 'idea') return n;
+      if (n.kind !== 'idea' || n.external) return n; // an imported title is kept as it was written
       const { text, minutes } = readLength(n.title);
       const p = parseCapture(text, { now: new Date(n.createdAt), timeZone: tz });
       if (p.kind !== 'commitment') return n;
@@ -419,6 +420,22 @@ export const useGraphStore = defineStore('graph', () => {
     return ids.size;
   }
 
+  /** What a pasted list would add, without adding it. */
+  const previewImport = (items: readonly ImportItem[]) => planImport(items, { nodes: nodes.value, occurrences: occurrences.value }, { now: new Date(), source: 'app', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+
+  /** Add the new tasks of a list to Later. Undoable as one step; what is here already is left as it is. */
+  function importTasks(items: readonly ImportItem[]): { added: number; skipped: number } {
+    const plan = previewImport(items);
+    if (plan.nodes.length) {
+      nodes.value = [...nodes.value, ...plan.nodes];
+      persistNodes();
+      append(plan.occurrences);
+      lastAction.value = { label: 'Import', occurrences: plan.occurrences, addedNodeIds: plan.nodes.map((n) => n.id) };
+      asOf.value = new Date();
+    }
+    return { added: plan.nodes.length, skipped: plan.skipped };
+  }
+
   /** Send a Heap item to the bottom of the Heap, or bring it back up. */
   function setBacklog(id: string, on: boolean) {
     edit(id, { backlog: on });
@@ -562,7 +579,7 @@ export const useGraphStore = defineStore('graph', () => {
   return {
     nodes, links, occurrences, memories, memoryList, asOf, loaded, lastAction, density, timeFormat, hemisphere,
     rank, heap, blockers, stack, today, kept, habits, habitsPiece, weeklyTally, habitRows, currentState, goalList, garden, pressed, logHabitOn, attachableTo,
-    load, refresh, capture, promote, plan, setLength, start, stop, complete, finish, reopen, park, notNow, bringBack, undoLast, createHabit, createGoal, attachTo, acceptConnection, keepProposedNode, importedTaskCount, removeImportedTasks, setBacklog, moveGoal, autoTagHeap, applyHeapAi, addStep, tapHabit, edit, removeNode,
+    load, refresh, capture, promote, plan, setLength, start, stop, complete, finish, reopen, park, notNow, bringBack, undoLast, createHabit, createGoal, attachTo, acceptConnection, keepProposedNode, importedTaskCount, removeImportedTasks, previewImport, importTasks, setBacklog, moveGoal, autoTagHeap, applyHeapAi, addStep, tapHabit, edit, removeNode,
     remember, editMemoryText, forget, memoriesUsed,
   };
 });

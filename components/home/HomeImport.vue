@@ -1,9 +1,15 @@
 <template>
   <div>
     <p class="mt-5 font-serif text-xl">Import</p>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Paste a list of tasks, one on each line. New ones go to Later; what you have already is left as it is.</p>
+    <textarea v-model="list" rows="4" aria-label="Paste a list of tasks" placeholder="Bus: fix the door" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[16px] outline-none dark:border-white/10 dark:bg-dusk" />
+    <button v-if="found.length" class="mt-1 min-h-[44px] w-full rounded-xl border border-slate-200 text-sm disabled:opacity-50 dark:border-white/10" :disabled="!fresh.nodes.length" @click="addList">
+      {{ fresh.nodes.length ? `Add ${fresh.nodes.length} ${fresh.nodes.length === 1 ? 'task' : 'tasks'}` : 'Nothing new in this list' }}<span v-if="fresh.nodes.length && fresh.skipped" class="text-slate-500 dark:text-slate-400"> · {{ fresh.skipped }} here already</span>
+    </button>
+    <p v-if="listNote" class="mt-2 text-sm text-slate-600 dark:text-slate-300" aria-live="polite">{{ listNote }}</p>
+
+    <p class="mt-4 text-sm text-slate-600 dark:text-slate-300">
       Read a Google Doc for ideas. It is read-only: Cadence never changes anything in Google, and nothing is added from a document until you tap Keep.
-      For Google Keep, copy a note and paste it into Add.
     </p>
 
     <p v-if="!signedIn" class="mt-2 text-sm text-slate-600 dark:text-slate-300">Sign in to import.</p>
@@ -29,13 +35,14 @@
 
 <script setup lang="ts">
 /**
- * Settings: the Google Doc import. A Doc picked with the Google Picker is read on the server and run through
+ * Settings: a pasted list of tasks, and the Google Doc import. A Doc picked with the Google Picker is read on the server and run through
  * extraction, and each proposal waits for a tap. Read-only. (The Tasks import was dropped; one button clears what it added.)
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { aiFetch } from '~/lib/ai-client';
 import { fetchGoogleDoc, getGoogleStatus, startGoogleConnect, type GoogleStatus } from '~/lib/google-import-client';
 import { pickGoogleDoc } from '~/lib/google-picker';
+import { importReply, readTaskList } from '~/lib/home/task-import';
 import type { KeepChoice, LinkProposal, NodeProposal } from '~/lib/home/proposals';
 import { useAppStore } from '~/stores/app';
 import { useGraphStore } from '~/stores/graph';
@@ -44,6 +51,17 @@ const props = defineProps<{ signedIn: boolean }>();
 const app = useAppStore();
 const graph = useGraphStore();
 const cfg = useRuntimeConfig();
+
+// ── a pasted list ──
+const list = ref('');
+const listNote = ref('');
+const found = computed(() => readTaskList(list.value));
+const fresh = computed(() => graph.previewImport(found.value));
+function addList() {
+  const r = graph.importTasks(found.value);
+  listNote.value = importReply(r.added, r.skipped);
+  list.value = '';
+}
 
 const status = ref<GoogleStatus | null>(null);
 const busy = ref(false);

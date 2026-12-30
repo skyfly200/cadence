@@ -19,6 +19,9 @@ export interface Recurrence {
 
 // ── Nodes ───────────────────────────────────────────────────────────────
 
+/** How much a task matters to the user. Someday tasks wait at the bottom of Later. */
+export type TaskPriority = 'high' | 'medium' | 'low' | 'someday';
+
 export type NodeKind = 'goal' | 'habit' | 'commitment' | 'idea' | 'thing';
 
 interface NodeBase {
@@ -34,6 +37,8 @@ interface NodeBase {
   estimateMinutes?: number | null;
   /** Pushed to the bottom of the Heap until the user is ready for it. */
   backlog?: boolean;
+  /** Set by the user or carried over from an imported list; it only orders Later. */
+  priority?: TaskPriority | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -201,18 +201,28 @@ export function dayCalendar(events: readonly DayEvent[], items: readonly DayItem
 
 // ── Later ──────────────────────────────────────────────────────
 
-export interface LaterGroup { project: string | null; items: HeapItem[] }
+export interface LaterGroup { project: string | null; items: HeapItem[]; /** The last group: what is not for now. */ someday?: true }
 
-/** Later, by project: named projects A to Z, then everything without one. Order inside a project is kept. */
+const RANK = { high: 0, medium: 1, low: 2, someday: 3 } as const;
+/** Something without a priority sits with the medium ones. */
+const rank = (h: HeapItem) => RANK[h.priority ?? 'medium'];
+
+/**
+ * Later, by project: named projects A to Z, then everything without one, then what waits for someday (all
+ * projects together). Inside a project the higher priority comes first; otherwise the order is kept.
+ */
 export function laterGroups(heap: readonly HeapItem[], query = ''): LaterGroup[] {
   const q = query.trim().toLowerCase();
   const by = new Map<string | null, HeapItem[]>();
+  const someday: HeapItem[] = [];
   for (const h of heap) {
     if (q && !`${h.title} ${h.category ?? ''}`.toLowerCase().includes(q)) continue;
+    if (h.backlog) { someday.push(h); continue; }
     by.set(h.category, [...(by.get(h.category) ?? []), h]);
   }
-  return [...by].map(([project, items]) => ({ project, items }))
+  const groups: LaterGroup[] = [...by].map(([project, items]) => ({ project, items: [...items].sort((a, b) => rank(a) - rank(b)) }))
     .sort((a, b) => Number(a.project === null) - Number(b.project === null) || (a.project ?? '').localeCompare(b.project ?? ''));
+  return someday.length ? [...groups, { project: null, items: someday, someday: true }] : groups;
 }
 
 /**

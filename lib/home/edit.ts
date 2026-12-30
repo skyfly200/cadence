@@ -2,7 +2,7 @@
  * Pure functions for editing and deleting Commitments and Ideas.
  * No Vue, no Pinia, no side effects.
  */
-import type { Commitment, Habit, Idea, Link, Node, Occurrence, Period, Thing } from '../domain';
+import type { Commitment, Habit, Idea, Link, Node, Occurrence, Period, TaskPriority, Thing } from '../domain';
 import { nodeState } from './derive';
 import { localParts } from '../domain';
 
@@ -120,6 +120,7 @@ export interface EditInput {
   category?: string | null;  // a tag from the user's own list, or null to clear
   estimateMinutes?: number | null;  // a guess in minutes for something with no duration yet, or null to clear
   backlog?: boolean;  // pushed to the bottom of the Heap
+  priority?: TaskPriority | null;  // orders Later; someday also sends it to the bottom
   slog?: boolean;  // a Commitment tagged as a slog: a bigger reward and a two-minute "just start" ritual
 }
 
@@ -153,6 +154,10 @@ export function applyEdit(
   if (input.category !== undefined) updatedNode.category = input.category?.trim() || null;
   if (input.estimateMinutes !== undefined) updatedNode.estimateMinutes = input.estimateMinutes && input.estimateMinutes > 0 ? Math.round(input.estimateMinutes) : null;
   if (input.backlog !== undefined) updatedNode.backlog = input.backlog;
+  if (input.priority !== undefined && input.priority !== (node.priority ?? null)) {
+    updatedNode.priority = input.priority;
+    updatedNode.backlog = input.priority === 'someday';
+  }
 
   if (node.kind === 'commitment') {
     const c = updatedNode as Commitment;

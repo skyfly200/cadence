@@ -1,7 +1,7 @@
 <template>
   <section aria-labelledby="connected-assistants">
     <p id="connected-assistants" class="mt-5 font-serif text-xl">Connected assistants</p>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Assistants you have allowed to see what is next, and to add thoughts, log habits and finish tasks. Private items are never shown to them.</p>
+    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Assistants you have allowed to see your tasks, add new ones, log habits and finish tasks. Private items are never shown to them.</p>
 
     <p v-if="!app.signedIn" class="mt-2 text-sm text-slate-500 dark:text-slate-400">Sign in to connect an assistant.</p>
     <template v-else>

@@ -93,11 +93,12 @@
       </button>
       <div v-if="laterOpen" class="px-1 pt-3">
         <input v-if="graph.heap.length > 8" v-model="query" type="search" placeholder="Search Later" aria-label="Search Later" class="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-[16px] outline-none dark:border-white/10 dark:bg-dusk-card" />
-        <template v-for="g in groups" :key="g.project ?? ''">
-          <h3 v-if="g.project || groups.length > 1" class="mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400">{{ g.project ?? 'No project' }}</h3>
+        <template v-for="g in groups" :key="g.someday ? '~someday' : g.project ?? ''">
+          <h3 v-if="g.project || groups.length > 1" class="mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400">{{ g.someday ? 'Someday' : g.project ?? 'No project' }}</h3>
           <ul class="mt-1 divide-y divide-slate-200 dark:divide-white/10">
             <li v-for="h in g.items" :key="h.id" class="flex min-h-[48px] items-center gap-2">
-              <button class="min-w-0 flex-1 break-words py-2 text-left text-[15px]" @click="$emit('edit', h.id)">{{ h.title }}</button>
+              <button class="min-w-0 flex-1 break-words py-2 text-left text-[15px]" @click="$emit('edit', h.id)">{{ h.title }}<span v-if="g.someday && h.category" class="text-sm text-slate-500 dark:text-slate-400"> · {{ h.category }}</span></button>
+              <span v-if="h.priority === 'high'" class="shrink-0 text-sm font-medium text-amber-700 dark:text-amber-300">High</span>
               <span v-if="h.minutes" class="shrink-0 text-sm text-slate-500 dark:text-slate-400">{{ formatLength(h.minutes) }}</span>
               <button :class="[chip, 'shrink-0']" :aria-label="`Put ${h.title} on today`" @click="moveTo(h.id, todayKey, 'Added to today.')">Today</button>
             </li>

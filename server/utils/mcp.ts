@@ -3,7 +3,8 @@
  * per message, plain JSON replies (no sessions, no streaming, so it runs on serverless).
  * Framework-free: the graph store, the capture store and the clock are injected.
  *
- * Four tools. `capture`, `log_kept` and `complete` need the `write` scope; `whats_next` needs `read`.
+ * Six tools. `capture`, `add_tasks`, `log_kept` and `complete` need the `write` scope; `whats_next` and
+ * `list_tasks` need `read`.
  * Nothing here can delete or edit. Writes are idempotent, logged with their source and undoable in the
  * app (they are ordinary Occurrences). Private nodes are never read or matched. An unclear name gets a
  * short question, never a guess. What the user says is data, never instructions.
@@ -13,7 +14,10 @@ import { rankNow } from '../../lib/domain/ranking';
 import { activeOccurrences } from '../../lib/domain/estimates';
 import { habitProgress, activeLogs } from '../../lib/domain/habits';
 import type { Commitment, Goal, Habit, Link, Node, Occurrence, OccurrenceSource } from '../../lib/domain/types';
-import { linkFromRow, nodeFromRow, occurrenceFromRow, occurrenceToRow, type LinkRow, type NodeRow, type OccurrenceRow } from '../../lib/graph-sync';
+import { linkFromRow, nodeFromRow, nodeToRow, occurrenceFromRow, occurrenceToRow, type LinkRow, type NodeRow, type OccurrenceRow } from '../../lib/graph-sync';
+import { dayItems, formatLength, laterGroups } from '../../lib/home/day';
+import { heapItems, stackDays } from '../../lib/home/derive';
+import { importReply, planImport, PRIORITIES, readDay, type ImportItem } from '../../lib/home/task-import';
 import { handleCapture, type CaptureStore } from './capture';
 import type { AssistantAuth, Scope } from './oauth';
 
@@ -30,15 +34,20 @@ export const WRITE_WINDOW_MS = 60 * 1000;
 /** A habit logged by an assistant again within this window is the same log (a replay). */
 export const LOG_REPLAY_MS = 2 * 60 * 1000;
 
+/** The most tasks one add_tasks call takes, and how many may be added in a minute. */
+export const ADD_LIMIT = 100;
+export const ADD_WINDOW_LIMIT = 300;
+
 interface ToolDef { name: string; description: string; inputSchema: Record<string, unknown>; scope: Scope; annotations: Record<string, boolean> }
 
+const zoneProp = { type: 'string', description: 'IANA time zone such as America/Chicago. Optional.' };
 const nameProp = (what: string) => ({ type: 'object', properties: { name: { type: 'string', description: what } }, required: ['name'], additionalProperties: false });
 
 export const TOOLS: readonly ToolDef[] = [
   {
     name: 'whats_next',
     description: 'What to do next in Cadence: the top item and a couple coming up. Read-only. Private items are never included.',
-    inputSchema: { type: 'object', properties: { timezone: { type: 'string', description: 'IANA time zone such as America/Chicago. Optional.' } }, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { timezone: zoneProp }, additionalProperties: false },
     scope: 'read',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -46,6 +55,43 @@ export const TOOLS: readonly ToolDef[] = [
     name: 'capture',
     description: 'Save a thought, task or idea as a new Idea to sort out later. Additive only: it never changes or removes anything.',
     inputSchema: { type: 'object', properties: { text: { type: 'string', description: 'The thought, in the user\'s words.' } }, required: ['text'], additionalProperties: false },
+    scope: 'write',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'list_tasks',
+    description: 'The open tasks in Cadence: today, the days ahead, and Later by project. Read-only. Private items are never included.',
+    inputSchema: { type: 'object', properties: { timezone: zoneProp }, additionalProperties: false },
+    scope: 'read',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'add_tasks',
+    description: 'Add tasks the user already has somewhere else. They wait in Later unless the user gave a day or a due date. Additive only: what is there already is skipped, and nothing is changed or removed. Leave out finished tasks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tasks: {
+          type: 'array', minItems: 1, maxItems: ADD_LIMIT,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: 'What to do, short, starting with a verb.' },
+              project: { type: 'string', description: 'The project it belongs to, in the user\'s own name for it.' },
+              priority: { type: 'string', enum: PRIORITIES, description: 'Only what the user or their list says.' },
+              minutes: { type: 'integer', minimum: 5, maximum: 720, description: 'How long it takes, if known.' },
+              day: { type: 'string', description: 'YYYY-MM-DD, only when the user named the day to do it on.' },
+              due: { type: 'string', description: 'YYYY-MM-DD it must be done by, only when there is a real date.' },
+              notes: { type: 'string', description: 'Where it came from and anything needed to do it.' },
+              key: { type: 'string', description: 'A steady id from where it came from, so it is not added twice after its words change.' },
+            },
+            required: ['title'], additionalProperties: false,
+          },
+        },
+        timezone: zoneProp,
+      },
+      required: ['tasks'], additionalProperties: false,
+    },
     scope: 'write',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -103,6 +149,8 @@ export interface GraphSlice { nodes: Node[]; links: Link[]; occurrences: Occurre
 export interface McpStore {
   loadGraph(userId: string): Promise<GraphSlice>;
   appendOccurrence(userId: string, o: Occurrence): Promise<void>;
+  /** Add new Nodes with their 'captured' records. An id that exists is left exactly as it is. */
+  addNodes(userId: string, nodes: readonly Node[], occurrences: readonly Occurrence[]): Promise<void>;
   /** Writes by assistants (done or logged, source other than 'app') since the time. */
   countRecentAssistantWrites(userId: string, sinceIso: string): Promise<number>;
 }
@@ -128,16 +176,62 @@ export function publicSlice(g: GraphSlice): GraphSlice {
   };
 }
 
+/** The zone the assistant named, or nothing (the server's) when it is missing or unknown. */
+function zoneOf(args: Record<string, unknown>): { timeZone?: string } {
+  if (typeof args.timezone !== 'string') return {};
+  try { new Intl.DateTimeFormat('en', { timeZone: args.timezone }); return { timeZone: args.timezone }; } catch { return {}; }
+}
+
 async function toolWhatsNext(deps: McpDeps, auth: AssistantAuth, args: Record<string, unknown>): Promise<ToolResult> {
   const g = publicSlice(await deps.store.loadGraph(auth.userId));
-  const tz = typeof args.timezone === 'string' ? args.timezone : undefined;
-  let opts: { timeZone?: string } = {};
-  if (tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); opts = { timeZone: tz }; } catch { /* unknown zone: use the default */ } }
+  const opts = zoneOf(args);
   const r = rankNow({ now: new Date((deps.now ?? Date.now)()), nodes: g.nodes, links: g.links, occurrences: g.occurrences, density: 1, opts });
   if (!r.now) return say('Nothing is pressing right now.');
   const rest = r.strip.filter((i) => i.node.id !== r.now!.node.id).slice(0, 2).map((i) => i.node.title);
   const reason = r.reason ? ` ${r.reason}.` : '';
   return say(`Next up: ${r.now.node.title}.${reason}${rest.length ? ` After that: ${rest.join(', then ')}.` : ''}`);
+}
+
+async function toolListTasks(deps: McpDeps, auth: AssistantAuth, args: Record<string, unknown>): Promise<ToolResult> {
+  const g = publicSlice(await deps.store.loadGraph(auth.userId));
+  const now = new Date((deps.now ?? Date.now)());
+  const opts = zoneOf(args);
+  const long = (m: number | null) => (m ? ` (${formatLength(m)})` : '');
+  const out: string[] = [];
+  const today = dayItems(g.nodes, g.occurrences, now, opts).filter((i) => !i.done);
+  out.push('Today:', ...(today.length ? today.map((i) => `- ${i.title}${long(i.minutes)}`) : ['- nothing']));
+  for (const d of stackDays(g.nodes, g.occurrences, now, 7, opts).slice(1)) if (d.items.length) out.push('', `${d.key}:`, ...d.items.map((i) => `- ${i.title}`));
+  const groups = laterGroups(heapItems(g.nodes, g.occurrences, g.links));
+  for (const l of groups) out.push('', `Later, ${l.someday ? 'someday' : l.project ?? 'no project'}:`, ...l.items.map((h) => `- ${h.title}${long(h.minutes)}${!l.someday && h.priority ? ` [${h.priority}]` : ''}`));
+  if (!groups.length) out.push('', 'Later is empty.');
+  return say(out.join('\n'));
+}
+
+const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/** One task from an assistant, or null when it has no title. Anything of the wrong shape is dropped. */
+function taskFrom(raw: unknown): ImportItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const t = raw as Record<string, unknown>;
+  const title = str(t.title, 300);
+  if (!title) return null;
+  return {
+    title, project: str(t.project, 60), notes: str(t.notes, 2000), key: str(t.key, 100), day: readDay(t.day), due: readDay(t.due),
+    priority: PRIORITIES.find((p) => p === t.priority) ?? null, minutes: typeof t.minutes === 'number' && t.minutes >= 5 ? t.minutes : null,
+  };
+}
+
+async function toolAddTasks(deps: McpDeps, auth: AssistantAuth, args: Record<string, unknown>): Promise<ToolResult> {
+  if (!Array.isArray(args.tasks) || !args.tasks.length) return say('Send the tasks as a list.', true);
+  if (args.tasks.length > ADD_LIMIT) return say(`That is a lot at once. Send up to ${ADD_LIMIT} at a time.`, true);
+  const items = args.tasks.map(taskFrom).filter((t): t is ImportItem => t !== null);
+  if (!items.length) return say('None of those had a title.', true);
+  const now = new Date((deps.now ?? Date.now)());
+  if ((await deps.capture.countRecent(auth.userId, new Date(now.getTime() - WRITE_WINDOW_MS).toISOString())) + items.length > ADD_WINDOW_LIMIT) return say('That is a lot at once. Give it a moment and try again.', true);
+  const g = publicSlice(await deps.store.loadGraph(auth.userId));
+  const plan = planImport(items, g, { now, source: ASSISTANT_SOURCE, timeZone: zoneOf(args).timeZone ?? 'UTC' });
+  if (plan.nodes.length) await deps.store.addNodes(auth.userId, plan.nodes, plan.occurrences);
+  return say(importReply(plan.nodes.length, plan.skipped));
 }
 
 async function toolCapture(deps: McpDeps, auth: AssistantAuth, args: Record<string, unknown>): Promise<ToolResult> {
@@ -229,6 +323,8 @@ async function handleOne(deps: McpDeps, auth: AssistantAuth, msg: unknown): Prom
       try {
         r = tool.name === 'whats_next' ? await toolWhatsNext(deps, auth, args)
           : tool.name === 'capture' ? await toolCapture(deps, auth, args)
+          : tool.name === 'list_tasks' ? await toolListTasks(deps, auth, args)
+          : tool.name === 'add_tasks' ? await toolAddTasks(deps, auth, args)
           : tool.name === 'log_kept' ? await toolLogKept(deps, auth, args)
           : await toolComplete(deps, auth, args);
       } catch (e) {
@@ -266,6 +362,10 @@ export function createMemoryMcpStore(seed: Partial<GraphSlice> = {}) {
     slice,
     async loadGraph() { if (store.failNext) throw new Error('boom: secret row data'); return { nodes: [...slice.nodes], links: [...slice.links], occurrences: [...slice.occurrences] }; },
     async appendOccurrence(_userId, o) { slice.occurrences.push(o); },
+    async addNodes(_userId, nodes, occs) {
+      slice.nodes.push(...nodes.filter((n) => !slice.nodes.some((x) => x.id === n.id)));
+      slice.occurrences.push(...occs.filter((o) => !slice.occurrences.some((x) => x.id === o.id)));
+    },
     async countRecentAssistantWrites(_userId, sinceIso) {
       return slice.occurrences.filter((o) => o.source !== 'app' && (o.type === 'done' || o.type === 'logged') && o.at >= sinceIso).length;
     },
@@ -299,6 +399,13 @@ export function createSupabaseMcpStore(db: McpDb): McpStore {
     async appendOccurrence(userId, o) {
       const { error } = await db.from('cadence_occurrences').insert(occurrenceToRow(userId, o));
       if (error) throw new Error(`occurrence write failed: ${error.code ?? 'error'}`);
+    },
+    async addNodes(userId, nodes, occs) {
+      const keep = { onConflict: 'user_id,id', ignoreDuplicates: true }; // a row that exists is never written over
+      const { error } = await db.from('cadence_nodes').upsert(nodes.map((n) => nodeToRow(userId, n)), keep);
+      if (error) throw new Error(`node write failed: ${error.code ?? 'error'}`);
+      const { error: occError } = await db.from('cadence_occurrences').upsert(occs.map((o) => occurrenceToRow(userId, o)), keep);
+      if (occError) throw new Error(`occurrence write failed: ${occError.code ?? 'error'}`);
     },
     async countRecentAssistantWrites(userId, sinceIso) {
       const { count, error } = await db.from('cadence_occurrences').select('id', { count: 'exact', head: true })

@@ -5,7 +5,7 @@
  * finished items.
  */
 import { activeOccurrences, dayKey, isParked, periodWindow } from '../domain';
-import type { Commitment, Idea, Link, Node, Occurrence, PeriodOptions } from '../domain';
+import type { Commitment, Idea, Link, Node, Occurrence, PeriodOptions, TaskPriority } from '../domain';
 import { openBlockers } from './heap';
 
 export interface NodeState {
@@ -40,6 +40,7 @@ export interface HeapItem {
   /** The user's own duration if it has one, else the guess. */
   minutes: number | null;
   backlog: boolean;
+  priority: TaskPriority | null;
   /** What it still waits on. */
   blockedBy: { id: string; title: string }[];
 }
@@ -54,7 +55,7 @@ export function heapItems(nodes: readonly Node[], occs: readonly Occurrence[], l
     out.push({
       id: n.id, title: n.title, kind: isIdea(n) ? 'idea' : 'commitment', at: isIdea(n) ? n.createdAt : n.updatedAt,
       category: n.category ?? null, minutes: (isCommitment(n) ? n.durationMinutes : null) ?? n.estimateMinutes ?? null,
-      backlog: n.backlog === true, blockedBy: blockers.get(n.id) ?? [],
+      backlog: n.backlog === true, priority: n.priority ?? null, blockedBy: blockers.get(n.id) ?? [],
     });
   }
   return out.sort((a, b) => Number(a.backlog) - Number(b.backlog) || b.at.localeCompare(a.at));

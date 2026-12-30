@@ -53,6 +53,11 @@ Rebuilt from `docs/SPEC.md` section 13 (what shipped without being tried on a re
    - **Next morning:** what was not finished is still on Today.
    - **Extras:** switch them on and check Habits, Goals, the garden, Discuss and Go deeper are as they were, then off again. With them off, only time reminders arrive.
 
+20. **Tasks from elsewhere** (Settings, Account and data, Import; and Claude as a connected assistant).
+   - **Paste a list:** the button says how many are new. They land in Later under their project, high priority first, Someday at the end; a due date puts one on its day. Undo takes the whole list back.
+   - **Again:** paste the same list: nothing new. Delete one, paste again: it stays deleted.
+   - **From Claude:** connect Claude with the address in Settings, ask it to add two tasks, and see them in Later on the phone and the computer.
+
 ## Assumptions to confirm on real screens (SPEC 16)
 
 - The warm Now card accent on the cool base.
