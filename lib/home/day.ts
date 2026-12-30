@@ -4,7 +4,7 @@
  */
 import { dayKey, localParts, periodWindow } from '../domain';
 import type { Commitment, Idea, Node, Occurrence, ParsedCapture, PeriodOptions } from '../domain';
-import { nodeState, stackDays, type HeapItem } from './derive';
+import { nodeState, priorityRank, stackDays, type HeapItem } from './derive';
 
 /** Lengths offered in the picker, in minutes. */
 export const LENGTHS: readonly number[] = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
@@ -203,10 +203,6 @@ export function dayCalendar(events: readonly DayEvent[], items: readonly DayItem
 
 export interface LaterGroup { project: string | null; items: HeapItem[]; /** The last group: what is not for now. */ someday?: true }
 
-const RANK = { high: 0, medium: 1, low: 2, someday: 3 } as const;
-/** Something without a priority sits with the medium ones. */
-const rank = (h: HeapItem) => RANK[h.priority ?? 'medium'];
-
 /**
  * Later, by project: named projects A to Z, then everything without one, then what waits for someday (all
  * projects together). Inside a project the higher priority comes first; otherwise the order is kept.
@@ -220,7 +216,7 @@ export function laterGroups(heap: readonly HeapItem[], query = ''): LaterGroup[]
     if (h.backlog) { someday.push(h); continue; }
     by.set(h.category, [...(by.get(h.category) ?? []), h]);
   }
-  const groups: LaterGroup[] = [...by].map(([project, items]) => ({ project, items: [...items].sort((a, b) => rank(a) - rank(b)) }))
+  const groups: LaterGroup[] = [...by].map(([project, items]) => ({ project, items: [...items].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority)) }))
     .sort((a, b) => Number(a.project === null) - Number(b.project === null) || (a.project ?? '').localeCompare(b.project ?? ''));
   return someday.length ? [...groups, { project: null, items: someday, someday: true }] : groups;
 }

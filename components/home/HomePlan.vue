@@ -153,6 +153,7 @@
         </ul>
         <p v-else-if="graph.heap.length" class="px-2 py-3 text-[15px] text-slate-500 dark:text-slate-400">Nothing matches.</p>
         <p v-else class="px-2 py-3 text-[15px] text-slate-500 dark:text-slate-400">Nothing in Later.</p>
+        <button v-if="shownHeap.length < viewed.length" class="mt-2 min-h-[44px] w-full rounded-xl border border-slate-200 text-sm dark:border-white/10" @click="allLater = true">Show all {{ viewed.length }}</button>
       </div>
     </template>
   </section>
@@ -162,6 +163,7 @@
 import { computed, reactive, ref } from 'vue';
 import { ArrowDownToLine, ArrowUpFromLine, Check, Clock, Ellipsis, Pencil, Search, Sparkles, Tag, Trash2, X } from 'lucide-vue-next';
 import { aiFetch } from '~/lib/ai-client';
+import { toDatetimeLocal } from '~/lib/home/edit';
 import { useGraphStore } from '~/stores/graph';
 import { useAppStore } from '~/stores/app';
 import { useRewards } from '~/composables/useRewards';
@@ -200,7 +202,11 @@ const tagText = ref('');
 const editingTags = ref(false);
 const tagChoices = computed(() => tagOptions(graph.heap, tags.value));
 // Hidden controls never filter: Simple shows the plain list, Balanced adds search, Rich adds the rest.
-const shownHeap = computed(() => viewHeap(graph.heap, heapViewFor(view, props.density)));
+const viewed = computed(() => viewHeap(graph.heap, heapViewFor(view, props.density)));
+/** A long Later stays short until asked for; a search always looks through all of it. */
+const SHORT = 8;
+const allLater = ref(false);
+const shownHeap = computed(() => (allLater.value || view.query.trim() || viewed.value.length <= SHORT + 2 ? viewed.value : viewed.value.slice(0, SHORT)));
 function newTag() { tags.value = addTag(tags.value, tagText.value); setTags(tags.value); tagText.value = ''; }
 function removeTag(t: string) { tags.value = tags.value.filter((x) => x !== t); setTags(tags.value); if (view.tag === t) view.tag = ''; }
 
@@ -263,7 +269,8 @@ function label(day: StackDay, i: number, short = false) {
   if (i === 1) return 'Tomorrow';
   return day.date.toLocaleDateString([], short ? { weekday: 'short' } : { weekday: 'long', month: 'short', day: 'numeric' });
 }
-const timeLabel = (iso: string) => new Date(iso).toLocaleString([], { hour: 'numeric', minute: '2-digit', hour12: graph.timeFormat === '12' });
+/** A due date without a clock time is stored as 11:59 PM: say "Due" instead. */
+const timeLabel = (iso: string) => (/T23:59$/.test(toDatetimeLocal(iso)) ? 'Due' : new Date(iso).toLocaleString([], { hour: 'numeric', minute: '2-digit', hour12: graph.timeFormat === '12' }));
 
 const current = computed(() => graph.heap.find((h) => h.id === queue.value[0]) ?? null);
 

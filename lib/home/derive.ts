@@ -45,7 +45,11 @@ export interface HeapItem {
   blockedBy: { id: string; title: string }[];
 }
 
-/** The Heap: unclassified Ideas plus Commitments the user parked. Newest first, backlogged items last. */
+const RANK: Record<TaskPriority, number> = { high: 0, medium: 1, low: 2, someday: 3 };
+/** Lower comes first; something without a priority sits with the medium ones. */
+export const priorityRank = (p: TaskPriority | null) => RANK[p ?? 'medium'];
+
+/** The Heap: unclassified Ideas plus Commitments the user parked. By priority, then newest first; backlogged items last. */
 export function heapItems(nodes: readonly Node[], occs: readonly Occurrence[], links: readonly Link[] = []): HeapItem[] {
   const blockers = openBlockers(nodes, links, occs);
   const out: HeapItem[] = [];
@@ -58,7 +62,7 @@ export function heapItems(nodes: readonly Node[], occs: readonly Occurrence[], l
       backlog: n.backlog === true, priority: n.priority ?? null, blockedBy: blockers.get(n.id) ?? [],
     });
   }
-  return out.sort((a, b) => Number(a.backlog) - Number(b.backlog) || b.at.localeCompare(a.at));
+  return out.sort((a, b) => Number(a.backlog) - Number(b.backlog) || priorityRank(a.priority) - priorityRank(b.priority) || b.at.localeCompare(a.at));
 }
 
 /** Commitments finished today (the "Accomplished earlier" list), most recent first. */
