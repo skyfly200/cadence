@@ -7,7 +7,7 @@
         <p class="relative text-[15px]">
           {{ total.planned ? `${formatLength(total.planned)} planned of` : 'Room for' }} <span class="border-b border-dotted border-slate-400">{{ hours }} h</span>
           <select :value="hours" class="absolute inset-0 w-full cursor-pointer opacity-0" aria-label="Hours for tasks in a full day" @change="saveHours(Number(($event.target as HTMLSelectElement).value))">
-            <option v-for="h in DAY_HOURS" :key="h" :value="h">{{ h }} hours</option>
+            <option v-for="h in DAY_HOURS" :key="h" :value="h">{{ h === 1 ? '1 hour' : `${h} hours` }}</option>
           </select>
         </p>
       </div>
@@ -34,7 +34,7 @@
             </button>
             <span v-else class="min-w-0 flex-1 break-words py-2 text-[15px] text-slate-400 line-through">{{ it.title }}</span>
             <button v-if="!it.done && !it.at" class="grid h-11 w-6 shrink-0 touch-none cursor-grab place-items-center text-slate-400 active:cursor-grabbing lg:opacity-0 lg:group-hover:opacity-100" :aria-label="`Move ${it.title}`" title="Drag to reorder" @pointerdown.prevent="drag($event, it.id, it.title)"><GripVertical class="size-4" /></button>
-            <span :class="['relative shrink-0 text-right text-sm', it.minutes ? 'text-slate-600 dark:text-slate-300' : 'text-slate-400', it.done && 'text-slate-400']">
+            <span :class="['relative min-w-[4.75rem] shrink-0 text-right text-sm', it.minutes ? 'text-slate-600 dark:text-slate-300' : 'text-slate-400', it.done && 'text-slate-400']">
               {{ it.minutes ? formatLength(it.minutes) : it.done ? '' : 'Length' }}
               <select v-if="!it.done" :value="it.minutes ?? 0" class="absolute -inset-y-3 -left-2 right-0 cursor-pointer opacity-0" :aria-label="`Length of ${it.title}`" @change="graph.setLength(it.id, Number(($event.target as HTMLSelectElement).value) || null)">
                 <option :value="0">No length</option>
@@ -76,10 +76,10 @@
         <div class="absolute inset-y-0 left-14 right-0">
           <div
             v-for="b in cal.blocks" :key="b.key"
-            :class="['absolute overflow-hidden rounded-lg border px-2 py-0.5 text-[13px] leading-snug', b.kind === 'task' ? 'border-teal-600 bg-teal-100 text-teal-950 dark:border-lavender dark:bg-dusk-raised dark:text-slate-100' : 'border-slate-300 bg-slate-200/70 dark:border-white/10 dark:bg-white/10']"
+            :class="['absolute overflow-hidden rounded-lg border px-2 text-[13px]', (b.to - b.from) * HOUR < 26 ? 'flex items-center leading-none' : 'py-0.5 leading-snug', b.kind === 'task' ? 'border-teal-600 bg-teal-100 text-teal-950 dark:border-lavender dark:bg-dusk-raised dark:text-slate-100' : 'border-slate-300 bg-slate-200/70 dark:border-white/10 dark:bg-white/10']"
             :style="{ top: `${(b.from - cal.firstHour) * HOUR + 1}px`, height: `${(b.to - b.from) * HOUR - 2}px`, left: `${(b.lane / b.lanes) * 100}%`, width: `calc(${100 / b.lanes}% - 2px)` }"
             :title="b.title"
-          >{{ b.title }}</div>
+          ><span :class="(b.to - b.from) * HOUR < 26 && 'truncate leading-tight'">{{ b.title }}</span></div>
           <div v-if="nowHour >= cal.firstHour && nowHour <= cal.lastHour" class="absolute -left-2 right-0 border-t-2 border-ember" :style="{ top: `${(nowHour - cal.firstHour) * HOUR}px` }" aria-hidden="true" />
         </div>
       </div>
@@ -116,7 +116,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Check, ChevronDown, GripVertical, Mic } from 'lucide-vue-next';
 import { dayKey } from '~/lib/domain';
 import { startDrag } from '~/lib/home/drag';
-import { DAY_HOURS, DEFAULT_DAY_HOURS, dayCalendar, dayTotal, formatLength, laterGroups, LENGTHS, type DayEvent, type DayItem } from '~/lib/home/day';
+import { DAY_HOURS, DEFAULT_DAY_HOURS, dayCalendar, dayTotal, dropBefore, formatLength, laterGroups, LENGTHS, type DayEvent, type DayItem } from '~/lib/home/day';
 import { getDayHours, setDayHours } from '~/lib/home/prefs';
 import { useAppStore } from '~/stores/app';
 import { useGraphStore } from '~/stores/graph';
@@ -159,7 +159,10 @@ function drag(e: PointerEvent, id: string, title: string) {
     onDrop: (zone) => {
       if (zone === 'later') later(id);
       else if (zone === 'end') graph.plan(id, todayKey.value);
-      else if (zone !== `before:${id}`) graph.plan(id, todayKey.value, zone.slice('before:'.length));
+      else if (zone !== `before:${id}`) {
+        const order = items.value.filter((i) => !i.done && !i.at).map((i) => i.id);
+        graph.plan(id, todayKey.value, dropBefore(order, id, zone.slice('before:'.length)));
+      }
     },
   });
 }

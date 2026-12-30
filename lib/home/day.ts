@@ -214,3 +214,14 @@ export function laterGroups(heap: readonly HeapItem[], query = ''): LaterGroup[]
   return [...by].map(([project, items]) => ({ project, items }))
     .sort((a, b) => Number(a.project === null) - Number(b.project === null) || (a.project ?? '').localeCompare(b.project ?? ''));
 }
+
+/**
+ * Where a dragged task lands when it is let go on another one: it takes that task's place. Coming from above it
+ * goes after the target, coming from below it goes before. Returns the id to sit before, or null for last.
+ */
+export function dropBefore(order: string[], id: string, target: string): string | null {
+  const from = order.indexOf(id);
+  const to = order.indexOf(target);
+  if (from === -1 || to === -1 || from > to) return target;
+  return order[to + 1] ?? null;
+}

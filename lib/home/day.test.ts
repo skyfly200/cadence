@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCapture } from '../domain';
 import type { Commitment, Occurrence } from '../domain';
-import { dayCalendar, dayItems, dayTotal, formatLength, laterGroups, namedDay, readLength, type DayItem } from './day';
+import { dayCalendar, dayItems, dayTotal, dropBefore, formatLength, laterGroups, namedDay, readLength, type DayItem } from './day';
 import type { HeapItem } from './derive';
 
 const TZ = 'America/Denver';
@@ -102,5 +102,17 @@ describe('laterGroups', () => {
     expect(laterGroups(heap).map((g) => [g.project, g.items.map((i) => i.id)])).toEqual([['FRMS', ['bio']], ['Hyphi', ['stem', 'box']], [null, ['x']]]);
     expect(laterGroups(heap, 'hyphi').map((g) => g.project)).toEqual(['Hyphi']);
     expect(laterGroups(heap, 'BIO')[0]!.items).toHaveLength(1);
+  });
+});
+
+describe('dropBefore', () => {
+  const order = ['a', 'b', 'c'];
+  it('takes the place of the one it lands on, from either side', () => {
+    expect(dropBefore(order, 'c', 'a')).toBe('a');
+    expect(dropBefore(order, 'a', 'b')).toBe('c');
+    expect(dropBefore(order, 'a', 'c')).toBeNull();
+  });
+  it('sits before the target when it was not on the list', () => {
+    expect(dropBefore(order, 'x', 'b')).toBe('b');
   });
 });
