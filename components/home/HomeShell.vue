@@ -10,11 +10,12 @@
         </div>
       </div>
       <nav class="flex flex-col gap-1" aria-label="Lenses">
-        <button v-for="l in [...LEFT, ...RIGHT]" :key="l.k" :aria-current="lens === l.k ? 'page' : undefined" :class="['flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-left text-[15px] font-medium', lens === l.k ? 'bg-teal-100 text-teal-900 dark:bg-dusk-raised dark:text-peach' : 'text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-white/5']" @click="lens = l.k">
+        <button v-for="l in tabs" :key="l.k" :aria-current="lens === l.k ? 'page' : undefined" :class="['flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-left text-[15px] font-medium', lens === l.k ? 'bg-teal-100 text-teal-900 dark:bg-dusk-raised dark:text-peach' : 'text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-white/5']" @click="lens = l.k">
           <component :is="l.i" class="size-5 shrink-0" aria-hidden="true" />{{ l.n }}
         </button>
       </nav>
-      <form class="flex flex-col gap-2" @submit.prevent="railCapture">
+      <!-- the day screen has its own add box -->
+      <form v-if="lens !== 'day'" class="flex flex-col gap-2" @submit.prevent="railCapture">
         <label for="rail-capture" class="text-xs font-semibold uppercase tracking-widest text-teal-700 dark:text-lavender">Capture</label>
         <textarea
           id="rail-capture" v-model="railText" rows="3" maxlength="4000" placeholder="What's on your mind?"
@@ -28,8 +29,9 @@
         </div>
       </form>
       <div class="mt-auto flex flex-col gap-1">
-        <button class="min-h-[44px] rounded-xl px-3 text-left text-[15px] hover:bg-white/60 dark:hover:bg-white/5" @click="planningOpen = true">Planning session</button>
-        <NuxtLink to="/deeper" class="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] hover:bg-white/60 dark:hover:bg-white/5">Go deeper</NuxtLink>
+        <button v-if="extras" class="min-h-[44px] rounded-xl px-3 text-left text-[15px] hover:bg-white/60 dark:hover:bg-white/5" @click="lens = 'now'">One thing now</button>
+        <button v-if="extras" class="min-h-[44px] rounded-xl px-3 text-left text-[15px] hover:bg-white/60 dark:hover:bg-white/5" @click="planningOpen = true">Planning session</button>
+        <NuxtLink v-if="extras" to="/deeper" class="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] hover:bg-white/60 dark:hover:bg-white/5">Go deeper</NuxtLink>
         <button class="min-h-[44px] rounded-xl px-3 text-left text-[15px] hover:bg-white/60 dark:hover:bg-white/5" @click="settingsOpen = true">Settings</button>
         <NuxtLink to="/privacy" class="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] hover:bg-white/60 dark:hover:bg-white/5">What Cadence knows and does</NuxtLink>
       </div>
@@ -45,9 +47,9 @@
         </div>
         <button class="grid size-11 shrink-0 place-items-center rounded-lg border border-teal-900/10 bg-white text-lg dark:border-white/10 dark:bg-dusk-card" aria-label="Menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Menu class="size-5" /></button>
       </div>
-      <p v-if="mounted" class="mt-1 truncate text-[15px] font-medium">{{ greeting(away) }}</p>
-      <p v-if="eodLine" class="mt-1 text-[13px] text-teal-800 dark:text-peach">{{ eodLine }}</p>
-      <div v-if="density >= 1" class="mt-2 flex flex-wrap items-center gap-2">
+      <p v-if="mounted && extras" class="mt-1 truncate text-[15px] font-medium">{{ greeting(away) }}</p>
+      <p v-if="extras && eodLine" class="mt-1 text-[13px] text-teal-800 dark:text-peach">{{ eodLine }}</p>
+      <div v-if="extras && density >= 1" class="mt-2 flex flex-wrap items-center gap-2">
         <span v-if="graph.kept.length" class="text-[12px] font-semibold text-teal-800 dark:text-peach">{{ graph.kept.length }} accomplished today</span>
         <button
           v-if="graph.habitsPiece.total > 0"
@@ -61,17 +63,19 @@
     <div v-if="menuOpen" class="fixed inset-0 z-40 lg:hidden" @click.self="menuOpen = false">
       <div class="mx-auto max-w-md px-4 pt-[4.25rem] md:max-w-xl">
         <ul class="ml-auto w-60 rounded-2xl bg-white p-2 shadow-lg dark:bg-dusk-card" role="menu">
-          <li><button class="min-h-[44px] w-full rounded-xl px-3 text-left text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem" @click="menuOpen = false; planningOpen = true">Planning session</button></li>
-          <li><NuxtLink to="/deeper" class="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem">Go deeper</NuxtLink></li>
+          <li v-if="extras"><button class="min-h-[44px] w-full rounded-xl px-3 text-left text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem" @click="menuOpen = false; lens = 'now'">One thing now</button></li>
+          <li v-if="extras"><button class="min-h-[44px] w-full rounded-xl px-3 text-left text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem" @click="menuOpen = false; planningOpen = true">Planning session</button></li>
+          <li v-if="extras"><NuxtLink to="/deeper" class="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem">Go deeper</NuxtLink></li>
           <li><button class="min-h-[44px] w-full rounded-xl px-3 text-left text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem" @click="menuOpen = false; settingsOpen = true">Settings</button></li>
           <li><NuxtLink to="/privacy" class="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] hover:bg-stone-100 dark:hover:bg-white/10" role="menuitem">What Cadence knows and does</NuxtLink></li>
         </ul>
       </div>
     </div>
 
-    <main :class="['lg:mx-auto lg:w-full lg:pb-12 lg:pt-4', lens === 'plan' ? 'lg:max-w-6xl' : 'lg:max-w-2xl']">
-    <HomeNow v-if="lens === 'now'" :density="density" @open-plan="lens = 'plan'" @said="say" @edit="onEdit" />
-    <HomePlan v-else-if="lens === 'plan'" :density="density" @said="say" @edit="onEdit" @open-planning="planningOpen = true" />
+    <main :class="['lg:mx-auto lg:w-full lg:pb-12 lg:pt-4', lens === 'plan' ? 'lg:max-w-6xl' : lens === 'day' ? 'lg:max-w-5xl' : 'lg:max-w-2xl']">
+    <HomeDay v-if="lens === 'day'" @said="say" @edit="onEdit" @talk="openCapture(true)" @account="authOpen = true" />
+    <HomeNow v-else-if="lens === 'now'" :density="density" @open-plan="lens = 'plan'" @said="say" @edit="onEdit" />
+    <HomePlan v-else-if="lens === 'plan'" :density="density" :extras="extras" @said="say" @edit="onEdit" @open-planning="planningOpen = true" />
     <HomeHabits v-else-if="lens === 'habits'" :density="density" @said="say" @edit="onEdit" @open-garden="gardenOpen = true" @capture="openCapture(false)" />
     <HomeGoals v-else :density="density" @said="say" @edit="onEdit" @open-garden="gardenOpen = true" @capture="openCapture(false)" />
     <!-- room to scroll the last controls clear of the toast -->
@@ -84,30 +88,30 @@
       <button v-if="graph.lastAction" class="min-h-[44px] shrink-0 px-2 font-semibold underline" @click="undo">Undo</button>
     </div>
 
-    <!-- bottom bar: four lenses, capture in the middle -->
+    <!-- bottom bar: the lenses, capture in the middle -->
     <nav class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md md:max-w-xl lg:hidden" aria-label="Lenses">
       <div class="relative mx-3 mb-3 flex items-end justify-between rounded-[1.75rem] bg-white px-3 pb-2 pt-2 shadow-[0_-4px_24px_rgba(20,60,60,0.15)] dark:bg-dusk-card">
-        <button v-for="l in LEFT" :key="l.k" :class="tab(l.k)" @click="lens = l.k"><component :is="l.i" class="size-5" aria-hidden="true" />{{ l.n }}</button>
+        <button v-for="l in tabs.slice(0, tabs.length / 2)" :key="l.k" :class="tab(l.k)" @click="lens = l.k"><component :is="l.i" class="size-5" aria-hidden="true" />{{ l.n }}</button>
         <!-- capture: a tap opens the box with the keyboard up; holding it opens the mic -->
         <button
           class="-mt-8 grid size-16 select-none place-items-center rounded-full bg-ember text-white shadow-lg ring-4 ring-sage [-webkit-touch-callout:none] dark:ring-dusk"
           aria-label="Capture (hold to talk)" title="Tap to type, hold to talk"
           @pointerdown="captureDownAt = Date.now()" @contextmenu.prevent @click="onCaptureClick"
         ><Plus class="size-8" /></button>
-        <button v-for="l in RIGHT" :key="l.k" :class="tab(l.k)" @click="lens = l.k"><component :is="l.i" class="size-5" aria-hidden="true" />{{ l.n }}</button>
+        <button v-for="l in tabs.slice(tabs.length / 2)" :key="l.k" :class="tab(l.k)" @click="lens = l.k"><component :is="l.i" class="size-5" aria-hidden="true" />{{ l.n }}</button>
       </div>
     </nav>
 
     </div>
 
     <HomePlanningSession :open="planningOpen" @close="planningOpen = false" @said="say" @edit="onEdit" @open-garden="planningOpen = false; gardenOpen = true" />
-    <HomeWelcome :open="welcomeOpen" @close="closeWelcome" />
+    <HomeWelcome :open="welcomeOpen" :extras="extras" @close="closeWelcome" />
     <HomeGarden :open="gardenOpen" @close="gardenOpen = false" />
-    <HomeCaptureSheet :open="captureOpen" :listen="captureListen" @close="captureOpen = false" @said="say" />
+    <HomeCaptureSheet :open="captureOpen" :listen="captureListen" :day="lens === 'day' ? dayKey(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone) : null" @close="captureOpen = false" @said="say" />
     <HomeEditSheet :open="editOpen" :node-id="editingNodeId" @close="editOpen = false" @deleted="say('Deleted.')" />
     <HomeSettingsSheet
-      :open="settingsOpen" :density="density" :time-format="graph.timeFormat" :signed-in="app.signedIn" :nudge-state="nudges.state.value" :muted="nudges.state.value.muted"
-      @close="settingsOpen = false" @update:density="setDensityValue" @update:time-format="setTimeFormatValue" @account="settingsOpen = false; authOpen = true" @welcome="settingsOpen = false; welcomeOpen = true"
+      :open="settingsOpen" :extras="extras" :density="density" :time-format="graph.timeFormat" :signed-in="app.signedIn" :nudge-state="nudges.state.value" :muted="nudges.state.value.muted"
+      @update:extras="setExtras" @close="settingsOpen = false" @update:density="setDensityValue" @update:time-format="setTimeFormatValue" @account="settingsOpen = false; authOpen = true" @welcome="settingsOpen = false; welcomeOpen = true"
       @toggle-kind="onToggleNudgeKind" @toggle-mute="nudges.onToggleMute" @restore-node="nudges.onRestoreNode" @restore-kind="nudges.onRestoreKind"
     />
     <NudgeToast
@@ -125,23 +129,25 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
-import { CalendarDays, Menu, Mic, Mountain, Plus, Repeat, Sun } from 'lucide-vue-next';
-import type { NudgeKind } from '~/lib/domain';
+import { CalendarDays, ListTodo, Menu, Mic, Mountain, Plus, Repeat, Sun } from 'lucide-vue-next';
+import { dayKey, type NudgeKind } from '~/lib/domain';
 import { useAppStore } from '~/stores/app';
 import { useGraphStore } from '~/stores/graph';
-import { getDensity, getWelcomed, setWelcomed, getEndOfDayOn, getTimeFormat, greeting, markOpened, setDensity, setTimeFormat, wasAway, type Density } from '~/lib/home/prefs';
+import { getDensity, getExtrasOn, setExtrasOn, getWelcomed, setWelcomed, getEndOfDayOn, getTimeFormat, greeting, markOpened, setDensity, setTimeFormat, wasAway, type Density } from '~/lib/home/prefs';
 import { endOfDayLine } from '~/lib/home/rewards';
 import type { TimeFormat } from '~/lib/domain';
 import { useNudges } from '~/composables/useNudges';
 import { useNudgeUrlAction } from '~/composables/useNudgeUrlAction';
 
-type Lens = 'now' | 'plan' | 'habits' | 'goals';
+type Lens = 'day' | 'now' | 'plan' | 'habits' | 'goals';
 
 const app = useAppStore();
 const graph = useGraphStore();
 useNudgeUrlAction();
 const nudges = useNudges();
-const lens = ref<Lens>('now');
+const lens = ref<Lens>('day');
+/** Off: Cadence is the day, the week and Later. On: habits, goals, the garden, the AI chat and the rest come back. */
+const extras = ref(false);
 const density = ref<Density>(1);
 const away = ref(false);
 const captureOpen = ref(false);
@@ -175,8 +181,10 @@ function onEdit(nodeId: string) {
   editOpen.value = true;
 }
 
-const LEFT: { k: Lens; i: Component; n: string }[] = [{ k: 'now', i: Sun, n: 'Now' }, { k: 'plan', i: CalendarDays, n: 'Plan' }];
-const RIGHT: { k: Lens; i: Component; n: string }[] = [{ k: 'habits', i: Repeat, n: 'Habits' }, { k: 'goals', i: Mountain, n: 'Goals' }];
+type Tab = { k: Lens; i: Component; n: string };
+const CORE: Tab[] = [{ k: 'day', i: ListTodo, n: 'Today' }, { k: 'plan', i: CalendarDays, n: 'Week' }];
+const EXTRA: Tab[] = [{ k: 'habits', i: Repeat, n: 'Habits' }, { k: 'goals', i: Mountain, n: 'Goals' }];
+const tabs = computed(() => (extras.value ? [...CORE, ...EXTRA] : CORE));
 
 /** Capture: a tap types (keyboard up), a hold of HOLD_MS or more talks. Decided on click, inside the tap, so the mic may start. */
 const HOLD_MS = 450;
@@ -216,6 +224,11 @@ function undo() {
   say(label ? `${label} undone.` : 'Nothing to undo.');
 }
 function setDensityValue(d: Density) { density.value = d; graph.density = d; setDensity(d); }
+function setExtras(on: boolean) {
+  extras.value = on;
+  setExtrasOn(on);
+  if (!on && lens.value !== 'plan') lens.value = 'day';
+}
 function setTimeFormatValue(f: TimeFormat) { graph.timeFormat = f; setTimeFormat(f); }
 
 function onToggleNudgeKind(kind: NudgeKind, enabled: boolean): void {
@@ -230,8 +243,9 @@ const onHydrated = () => graph.load();
 
 onMounted(() => {
   mounted.value = true;
+  extras.value = getExtrasOn();
   // Google sends the user back to "/" with ?gcal_connected=1 or ?gcal_error=...: say how it went (never a
-  // token: those stay on the server), tidy the address bar, and open Settings, where the imports are.
+  // token: those stay on the server), tidy the address bar, and (with the extras on) open Settings, where the imports are.
   const back = new URLSearchParams(window.location.search);
   if (back.has('gcal_connected') || back.has('gcal_error')) {
     say(back.get('gcal_connected') === '1' ? 'Google is connected.' : 'Google could not connect just now. Please try again from Settings.');
@@ -239,12 +253,12 @@ onMounted(() => {
     back.delete('gcal_error');
     const rest = back.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
-    settingsOpen.value = true;
+    settingsOpen.value = extras.value;
   }
   // Tapping the weekly Planning notification lands here with ?open=planning (see consumeNudgeUrl).
   const params = new URLSearchParams(window.location.search);
   if (params.get('open') === 'planning') {
-    planningOpen.value = true;
+    planningOpen.value = extras.value;
     params.delete('open');
     const qs = params.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);

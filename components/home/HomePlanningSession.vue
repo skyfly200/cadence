@@ -10,7 +10,7 @@
       <!-- the cards: one at a time, each skippable by moving on -->
       <section v-if="step === 'triage'" class="mt-4 rounded-3xl bg-white p-5 shadow-sm dark:bg-dusk-card">
         <p class="font-serif text-lg">Things you captured</p>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Today puts it on today. Schedule picks a day. Park leaves it in the heap. Backlog pushes it to the bottom of the heap. Drop deletes it.</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Today puts it on today. Schedule picks a day. Park leaves it in Later. Backlog pushes it to the bottom of Later. Drop deletes it.</p>
         <ul class="mt-3 space-y-3">
           <li v-for="i in ideas" :key="i.id" class="rounded-2xl border border-slate-200 p-3 dark:border-white/10">
             <p class="break-words text-[15px]">{{ i.title }}</p>
@@ -205,7 +205,7 @@ function reviewed(id: string) {
 
 function decide(id: string, choice: 'keep' | 'park' | 'backlog' | 'drop') {
   if (choice === 'keep') { graph.plan(id, todayKey.value); emit('said', 'Added to today.'); }
-  else if (choice === 'backlog') { graph.setBacklog(id, true); emit('said', 'Pushed down the heap.'); }
+  else if (choice === 'backlog') { graph.setBacklog(id, true); emit('said', 'Pushed down.'); }
   else if (choice === 'drop') { graph.removeNode(id); emit('said', 'Dropped.'); }
   addPlanningReviewed(id); // kept even if the session is stopped here
   ideas.value = ideas.value.filter((i) => i.id !== id);

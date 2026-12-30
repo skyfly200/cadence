@@ -120,7 +120,7 @@
         </label>
         <label v-if="node.kind === 'idea' || isParked" class="flex min-h-[44px] items-center gap-2 text-sm font-medium">
           <input v-model="draft.backlog" type="checkbox" class="size-5 shrink-0" />Backlog
-          <HoverTip text="Pushed to the bottom of the heap until you are ready for it." />
+          <HoverTip text="Pushed to the bottom of Later until you are ready for it." />
         </label>
       </div>
 

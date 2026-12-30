@@ -17,7 +17,8 @@ import { attachable, movedOrder, newGoal, newStep, partOf } from '~/lib/home/goa
 import { importedTaskIds } from '~/lib/home/import';
 import { quickKind, type QuickKind } from '~/lib/home/quick-kind';
 import { matchTag, openBlockers } from '~/lib/home/heap';
-import { getTags } from '~/lib/home/prefs';
+import { getExtrasOn, getTags } from '~/lib/home/prefs';
+import { dayItems, namedDay, readLength } from '~/lib/home/day';
 import { acceptLink, defaultChoice, nodeFromProposal, type KeepChoice, type LinkProposal, type NodeProposal } from '~/lib/home/proposals';
 import type { ParsedCapture, TimeFormat } from '~/lib/domain';
 import { postCapture } from '~/lib/capture-client';
@@ -83,10 +84,11 @@ export const useGraphStore = defineStore('graph', () => {
     let changed = false;
     nodes.value = nodes.value.map((n) => {
       if (n.kind !== 'idea') return n;
-      const p = parseCapture(n.title, { now: new Date(n.createdAt), timeZone: tz });
+      const { text, minutes } = readLength(n.title);
+      const p = parseCapture(text, { now: new Date(n.createdAt), timeZone: tz });
       if (p.kind !== 'commitment') return n;
       changed = true;
-      return { ...nodeFromCapture(n.id, p, new Date(n.createdAt)), createdAt: n.createdAt, updatedAt: new Date().toISOString() };
+      return { ...nodeFromCapture(n.id, p, new Date(n.createdAt), minutes ?? n.estimateMinutes ?? null), createdAt: n.createdAt, updatedAt: new Date().toISOString() };
     });
     if (changed) persistNodes();
   }
@@ -115,6 +117,8 @@ export const useGraphStore = defineStore('graph', () => {
   const blockers = computed(() => openBlockers(nodes.value, links.value, occurrences.value));
   /** The Stack: this week's open Commitments by day. */
   const stack = computed(() => stackDays(nodes.value, occurrences.value, asOf.value));
+  /** The day screen: everything on today, with lengths; what is done stays at the end. */
+  const today = computed(() => dayItems(nodes.value, occurrences.value, asOf.value));
   const kept = computed(() => keptToday(nodes.value, occurrences.value, asOf.value));
   const habits = computed(() => nodes.value.filter((n): n is Habit => n.kind === 'habit'));
   const habitsPiece = computed(() => homeHabitsPiece(habits.value, occurrences.value, asOf.value));
@@ -132,14 +136,21 @@ export const useGraphStore = defineStore('graph', () => {
   // ── actions ──────────────────────────────────────────
   const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: timeFormat.value === '12' });
 
-  function nodeFromCapture(id: string, p: ParsedCapture, now: Date): Node {
+  const dayName = (key: string, now: Date) => {
+    const at = new Date(`${key}T12:00:00`);
+    const away = Math.round((at.getTime() - new Date(now).setHours(12, 0, 0, 0)) / 86_400_000);
+    return away === 0 ? 'today' : away === 1 ? 'tomorrow' : at.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  };
+
+  function nodeFromCapture(id: string, p: ParsedCapture, now: Date, minutes: number | null = null): Node {
     const t = now.toISOString();
     const category = matchTag(p.title, getTags());
-    if (p.kind === 'idea') return { id, kind: 'idea', title: p.title, private: false, category, createdAt: t, updatedAt: t };
+    if (p.kind === 'idea') return { id, kind: 'idea', title: p.title, private: false, category, estimateMinutes: minutes, createdAt: t, updatedAt: t };
+    const day = namedDay(p, Intl.DateTimeFormat().resolvedOptions().timeZone);
     return {
-      id, kind: 'commitment', title: p.title, notes: p.text !== p.title ? p.text : null, private: false, category, createdAt: t, updatedAt: t,
-      fixedTime: p.fixedAt ?? null, deadline: p.deadline ?? null, windowStart: p.windowStart ?? null, windowEnd: p.windowEnd ?? null,
-      durationMinutes: p.durationMinutes ?? null, slog: false, quiet: false,
+      id, kind: 'commitment', title: p.title, notes: p.text !== p.title && !day ? p.text : null, private: false, category, createdAt: t, updatedAt: t,
+      fixedTime: p.fixedAt ?? null, deadline: day ? null : p.deadline ?? null, plannedFor: day, windowStart: p.windowStart ?? null, windowEnd: p.windowEnd ?? null,
+      durationMinutes: p.durationMinutes ?? minutes, slog: false, quiet: false,
     };
   }
 
@@ -147,34 +158,44 @@ export const useGraphStore = defineStore('graph', () => {
    * Save a Capture. Signed in and online: through /api/capture (it stores the Idea; we keep the same id here).
    * Otherwise (signed out, offline, or the request failed): saved on this device and carried up by the normal sync.
    * Text with a date or time becomes a Commitment; everything else stays an Idea. "goal: ..." and a habit
-   * with how often ("stretch every day") become a Goal or a Habit here (one capture box for everything).
+   * with how often ("stretch every day") become a Goal or a Habit here (one capture box for everything),
+   * but only while the extras are on: otherwise they would land on a screen that is hidden.
+   * A length ("45 min") is read off the text. `day` puts something with no date of its own on that local day.
    */
-  async function capture(text: string, opts: { private?: boolean } = {}): Promise<{ ok: true; reply: string } | { ok: false; message: string }> {
+  async function capture(text: string, opts: { private?: boolean; day?: string | null } = {}): Promise<{ ok: true; reply: string } | { ok: false; message: string }> {
     const title = text.trim();
     if (!title) return { ok: false, message: 'Nothing to add yet.' };
     if (title.length > MAX_CAPTURE) return { ok: false, message: 'That is a bit long to add at once. Try splitting it.' };
     const now = new Date();
-    const quick = opts.private ? null : quickKind(title);
+    const quick = opts.private || !getExtrasOn() ? null : quickKind(title);
     if (quick) return captureQuick(quick, now);
-    const parsed = parseCapture(title, { now, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const { text: words, minutes } = readLength(title);
+    const parsed = parseCapture(words, { now, timeZone: tz });
+    const day = namedDay(parsed, tz) ?? (parsed.kind === 'idea' ? opts.day ?? null : null);
 
     let id: string = uid();
     let viaServer = false;
     const token = app.session?.access_token;
-    if (token) {
+    // The server keeps only the raw words, so anything with a day or a length is saved here and synced up whole.
+    if (token && !day && !minutes) {
       const r = await postCapture(title, { accessToken: token, private: opts.private });
       if (r.status === 'saved') { id = r.id; viaServer = true; }
       else if (r.status === 'rejected') return { ok: false, message: r.message };
       // signed_out, queued or failed: fall through and keep it on this device.
     }
 
-    const reply = parsed.kind === 'commitment'
+    const reply = day ? `Added to ${dayName(day, now)}.` : parsed.kind === 'commitment'
       ? `Got it. ${parsed.fixedAt ? when(parsed.fixedAt) : parsed.deadline ? `by ${when(parsed.deadline)}` : 'Added'}.${parsed.ambiguous ? ' I guessed the time.' : ''}`
-      : 'Got it, in the heap.';
+      : 'Added to Later.';
 
     if (nodes.value.some((n) => n.id === id)) return { ok: true, reply }; // a replayed or duplicate capture
 
-    const node = nodeFromCapture(id, parsed, now);
+    let node = nodeFromCapture(id, parsed, now, minutes);
+    if (node.kind === 'idea' && day) {
+      const last = Math.max(-1, ...nodes.value.map((n) => (n.kind === 'commitment' && n.plannedFor === day ? n.dayOrder ?? -1 : -1)));
+      node = { ...node, kind: 'commitment', durationMinutes: minutes, plannedFor: day, dayOrder: last + 1, slog: false, quiet: false };
+    }
     nodes.value = [...nodes.value, opts.private ? { ...node, private: true } : node];
     persistNodes();
     if (viaServer) {
@@ -242,7 +263,14 @@ export const useGraphStore = defineStore('graph', () => {
     else bringBack(id);
     complete(id, on);
   }
-  const park = (id: string) => act(id, 'parked', 'Sent to the heap');
+  /** Take back a finish: cancels its 'done' records (the log itself is never edited). */
+  function reopen(id: string) {
+    const now = new Date();
+    append(activeOccurrences(occurrences.value).filter((o) => o.nodeId === id && o.type === 'done').map((o) => occ(id, 'undone', now, { undoes: o.id })));
+    asOf.value = now;
+    lastAction.value = null;
+  }
+  const park = (id: string) => act(id, 'parked', 'Moved to Later');
   const notNow = (id: string) => act(id, 'moved', 'Moved to later');
 
   /**
@@ -263,6 +291,19 @@ export const useGraphStore = defineStore('graph', () => {
       const at = new Map(ids.map((x, i) => [x, i] as const));
       nodes.value = nodes.value.map((n) => (n.kind === 'commitment' && at.has(n.id) ? { ...n, dayOrder: at.get(n.id)! } : n));
     }
+    persistNodes();
+    lastAction.value = null;
+    asOf.value = now;
+  }
+
+  /** Set how long something takes, in minutes (null clears it). */
+  function setLength(id: string, minutes: number | null) {
+    const now = new Date();
+    nodes.value = nodes.value.map((n) => {
+      if (n.id !== id || (n.kind !== 'commitment' && n.kind !== 'idea')) return n;
+      const t = now.toISOString();
+      return n.kind === 'commitment' ? { ...n, durationMinutes: minutes, estimateMinutes: null, updatedAt: t } : { ...n, estimateMinutes: minutes, updatedAt: t };
+    });
     persistNodes();
     lastAction.value = null;
     asOf.value = now;
@@ -520,8 +561,8 @@ export const useGraphStore = defineStore('graph', () => {
 
   return {
     nodes, links, occurrences, memories, memoryList, asOf, loaded, lastAction, density, timeFormat, hemisphere,
-    rank, heap, blockers, stack, kept, habits, habitsPiece, weeklyTally, habitRows, currentState, goalList, garden, pressed, logHabitOn, attachableTo,
-    load, refresh, capture, promote, plan, start, stop, complete, finish, park, notNow, bringBack, undoLast, createHabit, createGoal, attachTo, acceptConnection, keepProposedNode, importedTaskCount, removeImportedTasks, setBacklog, moveGoal, autoTagHeap, applyHeapAi, addStep, tapHabit, edit, removeNode,
+    rank, heap, blockers, stack, today, kept, habits, habitsPiece, weeklyTally, habitRows, currentState, goalList, garden, pressed, logHabitOn, attachableTo,
+    load, refresh, capture, promote, plan, setLength, start, stop, complete, finish, reopen, park, notNow, bringBack, undoLast, createHabit, createGoal, attachTo, acceptConnection, keepProposedNode, importedTaskCount, removeImportedTasks, setBacklog, moveGoal, autoTagHeap, applyHeapAi, addStep, tapHabit, edit, removeNode,
     remember, editMemoryText, forget, memoriesUsed,
   };
 });

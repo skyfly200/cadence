@@ -4,7 +4,7 @@
       <CrisisCard v-if="crisis" :resources="crisis" @okay="dismissCrisis" @not-meant="dismissCrisis" />
       <div v-else-if="mode === 'disclose'" role="region" aria-label="Before we talk">
         <p class="font-serif text-xl">Before we talk</p>
-        <p class="mt-2 text-[15px] text-slate-700 dark:text-slate-200">This sends the conversation to Claude with today, your next few weeks, the heap and a few things Cadence remembers about you. When it needs more, it can look up the rest of your list or your calendar. Private items never leave this device.</p>
+        <p class="mt-2 text-[15px] text-slate-700 dark:text-slate-200">This sends the conversation to Claude with today, your next few weeks, Later and a few things Cadence remembers about you. When it needs more, it can look up the rest of your list or your calendar. Private items never leave this device.</p>
         <div class="mt-3 flex gap-2">
           <button type="button" class="min-h-[44px] rounded-2xl bg-stone-100 px-4 text-sm dark:bg-white/10" @click="notNow">Not now</button>
           <button type="button" class="min-h-[44px] flex-1 rounded-2xl bg-ember font-semibold text-white" @click="acceptDisclosure">Continue</button>
@@ -40,7 +40,7 @@
         <textarea
           ref="box" v-model="draft" rows="3" maxlength="4000"
           class="w-full rounded-2xl border border-stone-200 bg-stone-50 p-3 pr-11 text-[16px] outline-none dark:border-white/10 dark:bg-dusk"
-          :placeholder="turns.length ? `Say the next thing, or close when you're done.` : `Say it or type it. I'll park it.`" @keydown.ctrl.enter="add()" @keydown.meta.enter="add()"
+          :placeholder="turns.length ? `Say the next thing, or close when you're done.` : day ? 'Say it or type it. It goes on today.' : 'Say it or type it. It goes in Later.'" @keydown.ctrl.enter="add()" @keydown.meta.enter="add()"
         />
         <button
           v-if="draft" type="button" aria-label="Clear" :disabled="busy"
@@ -69,13 +69,13 @@ import { useRewards } from '~/composables/useRewards';
 import { loadState } from '~/lib/home/nudge-state';
 import { checkCrisis, type Resource } from '~/lib/domain/crisis';
 import { currentResources, markCardShown, shouldShowCard } from '~/lib/home/crisis-state';
-import { getAiOn, getDiscussDisclosed, getSpeakReplies, setDiscussDisclosed, speechLevel } from '~/lib/home/prefs';
+import { getAiOn, getDiscussDisclosed, getExtrasOn, getSpeakReplies, setDiscussDisclosed, speechLevel } from '~/lib/home/prefs';
 import { useAppStore } from '~/stores/app';
 import { getRecognitionCtor, joinTranscript, messageFor, initialState, setListening, setMessage } from '~/lib/home/speech-input';
 import { browserVoice, followUp, sayAloud } from '~/lib/home/talk';
 
-/** `listen`: the sheet was opened from the mic button, so start listening right away. */
-const props = defineProps<{ open: boolean; listen?: boolean }>();
+/** `listen`: the sheet was opened from the mic button, so start listening right away. `day`: where a thing with no date goes (else Later). */
+const props = defineProps<{ open: boolean; listen?: boolean; day?: string | null }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'said', msg: string): void }>();
 const graph = useGraphStore();
 const { reward } = useRewards();
@@ -160,7 +160,7 @@ watch(() => props.open, async (o) => {
     mode.value = 'form';
     turns.value = [];
     speakReplies.value = getSpeakReplies();
-    discussAvailable.value = getAiOn() && app.signedIn;
+    discussAvailable.value = getExtrasOn() && getAiOn() && app.signedIn;
     discussListen.value = false;
     baseSpeech = '';
     ignoreResults = false;
@@ -274,7 +274,7 @@ async function add(opts: { voice?: boolean } = {}) {
   // A match is saved as a Private Idea; the card shows at most once a day.
   const text = draft.value.trim();
   const heavy = checkCrisis(text);
-  const r = await graph.capture(text, { private: heavy });
+  const r = await graph.capture(text, { private: heavy, day: heavy ? null : props.day });
   busy.value = false;
   if (!r.ok) { error.value = r.message; return; }
   draft.value = '';

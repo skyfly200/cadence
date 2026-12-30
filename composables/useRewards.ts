@@ -6,7 +6,7 @@
 import { dayKey, habitProgress, inQuiet, keptRun, type NudgeSettings, type Period } from '~/lib/domain';
 import { playChime } from '~/lib/home/chime';
 import { loadState } from '~/lib/home/nudge-state';
-import { getDelightState, getRewardPrefs, getVoice, setDelightState } from '~/lib/home/prefs';
+import { getDelightState, getExtrasOn, getRewardPrefs, getVoice, setDelightState } from '~/lib/home/prefs';
 import { nextDelight, rewardFor, type Moment } from '~/lib/home/rewards';
 import { useAppStore } from '~/stores/app';
 import { useGraphStore } from '~/stores/graph';
@@ -14,6 +14,9 @@ import { useGraphStore } from '~/stores/graph';
 const PERIOD_PHRASE: Record<Period, string> = {
   day: 'today', week: 'this week', month: 'this month', quarter: 'this quarter', four_months: 'this stretch', six_months: 'this stretch', year: 'this year',
 };
+
+/** What is said with the extras off: just what happened. */
+const PLAIN: Partial<Record<Moment, string>> = { start: 'Started.', done: 'Done.' };
 
 export interface RewardOptions {
   /** The habit just logged (for the moment 'habit'). */
@@ -36,6 +39,7 @@ export function useRewards() {
 
   /** Say something warm for a reward moment: returns the text and plays the soft tone. */
   function reward(moment: Moment, opt: RewardOptions = {}): string {
+    if (!getExtrasOn()) return PLAIN[moment] ?? opt.ack ?? 'Done.';
     const now = new Date();
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const prefs = getRewardPrefs();

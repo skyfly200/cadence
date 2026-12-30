@@ -3,11 +3,16 @@
     <div class="mx-auto max-h-[92dvh] w-full max-w-md md:mb-6 md:max-w-[94vw] md:rounded-[2rem] md:max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-t-[2rem] bg-white p-5 pb-8 dark:bg-dusk-card" role="dialog" aria-label="Settings">
       <p class="font-serif text-2xl">Settings</p>
 
-      <!-- Six groups, each closed until opened (depth on demand) -->
+      <label class="mt-3 flex min-h-[44px] items-start gap-3 pb-3">
+        <input type="checkbox" class="mt-1 size-5 shrink-0" :checked="extras" @change="$emit('update:extras', ($event.target as HTMLInputElement).checked)" />
+        <span class="text-sm">Show the extras<br /><span class="text-slate-600 dark:text-slate-400">Habits, goals, the garden, rewards, the AI chat, focus music and Go deeper. Nothing is lost while they are off.</span></span>
+      </label>
+
+      <!-- Groups, each closed until opened (depth on demand); the ones for the extras show only with them on -->
       <details :class="group">
         <summary :class="summary">Display<ChevronDown :class="chevron" /></summary>
-      <p class="mt-1 text-sm font-medium">How much to show</p>
-      <div class="mt-1.5 grid grid-cols-3 gap-2">
+      <p v-if="extras" class="mt-1 text-sm font-medium">How much to show</p>
+      <div v-if="extras" class="mt-1.5 grid grid-cols-3 gap-2">
         <button
           v-for="(n, i) in ['Simple', 'Balanced', 'Rich']" :key="n"
           :class="['min-h-[44px] rounded-xl border text-sm', density === i ? 'border-ember bg-amber-50 font-semibold text-amber-900 dark:bg-white/10 dark:text-peach' : 'border-slate-200 dark:border-white/10']"
@@ -35,8 +40,8 @@
         </div>
       </ClientOnly>
 
-      <p class="mt-4 text-sm font-medium">Go deeper</p>
-      <label class="mt-1 flex min-h-[44px] items-center gap-3">
+      <p v-if="extras" class="mt-4 text-sm font-medium">Go deeper</p>
+      <label v-if="extras" class="mt-1 flex min-h-[44px] items-center gap-3">
         <input type="checkbox" v-model="trips" class="h-5 w-5 rounded" @change="setTripsOn(trips)" />
         <span class="text-sm">Trips and Map (trip planner and map in Go deeper)</span>
       </label>
@@ -67,7 +72,7 @@
         <span class="text-sm">When Cadence is closed</span>
       </label>
       <div class="mt-3 space-y-2">
-        <label v-for="kind in NUDGE_KINDS" :key="kind" class="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
+        <label v-for="kind in extras ? NUDGE_KINDS : CORE_NUDGES" :key="kind" class="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-white/10">
           <input
             type="checkbox"
             :checked="!nudgeState.disabledKinds.has(kind)"
@@ -89,12 +94,12 @@
         <input :id="`vol-${k.kind}`" type="range" min="0" max="100" step="5" v-model.number="sound[k.kind].volume" :disabled="!sound[k.kind].on" class="flex-1" @change="onVolume(k.kind)" />
         <button class="text-xs text-blue-600 dark:text-blue-400 disabled:opacity-40" :disabled="!sound[k.kind].on" @click="preview(k.kind)">Test</button>
       </div>
-      <label class="mt-2 flex min-h-[44px] items-center gap-3">
+      <label v-if="extras" class="mt-2 flex min-h-[44px] items-center gap-3">
         <input type="checkbox" v-model="inCar" class="h-5 w-5 rounded" @change="setInCar(inCar)" />
         <span class="text-sm">In the car: speak nudges aloud at full volume (mute and quiet hours still apply)</span>
       </label>
 
-      <label class="mt-2 flex min-h-[44px] items-start gap-3">
+      <label v-if="extras" class="mt-2 flex min-h-[44px] items-start gap-3">
         <input type="checkbox" v-model="cloudVoice" class="mt-1 h-5 w-5 rounded" @change="setCloudVoiceOn(cloudVoice)" />
         <span class="text-sm">Cloud voice for nudges (needs sign-in and a voice service on the server). The nudge line is sent to that service to be spoken; Private items never are. Otherwise your browser's voice is used.</span>
       </label>
@@ -110,7 +115,7 @@
 
       </details>
 
-      <details :class="group">
+      <details v-if="extras" :class="group">
         <summary :class="summary">Focus and music<ChevronDown :class="chevron" /></summary>
       <p class="mt-1 text-sm font-medium">Music for focus</p>
       <select v-model="music.provider" class="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-[16px] dark:border-white/10 dark:bg-dusk" aria-label="Music app" @change="saveMusic">
@@ -128,7 +133,7 @@
       <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Music as the timer: with "Open music" on, a focus session can last as long as the playlist.</p>
       </details>
 
-      <details :class="group">
+      <details v-if="extras" :class="group">
         <summary :class="summary">Coach and AI<ChevronDown :class="chevron" /></summary>
       <p class="mt-1 text-sm font-medium">Tone</p>
       <div class="mt-1.5 grid grid-cols-3 gap-2">
@@ -176,7 +181,7 @@
       </select>
       </details>
 
-      <details :class="group">
+      <details v-if="extras" :class="group">
         <summary :class="summary">Garden and signals<ChevronDown :class="chevron" /></summary>
       <label class="mt-1 flex min-h-[44px] items-start gap-3">
         <input v-model="gardenMotion" type="checkbox" class="mt-1 size-5 shrink-0" @change="setGardenMotion(gardenMotion)">
@@ -243,9 +248,10 @@ interface StoppedItem {
   kind?: NudgeKind;
 }
 
-const props = defineProps<{ open: boolean; density: Density; timeFormat: TimeFormat; signedIn: boolean; nudgeState: any; muted: boolean }>();
+const props = defineProps<{ open: boolean; extras: boolean; density: Density; timeFormat: TimeFormat; signedIn: boolean; nudgeState: any; muted: boolean }>();
 const emit = defineEmits<{
   (e: 'close'): void;
+  (e: 'update:extras', on: boolean): void;
   (e: 'update:density', d: Density): void;
   (e: 'update:timeFormat', f: TimeFormat): void;
   (e: 'account'): void;
@@ -275,6 +281,8 @@ const MODES = [
 ];
 
 const NUDGE_KINDS: NudgeKind[] = ['leave_by', 'at_risk', 'transition', 'habit_summary', 'planning'];
+/** With the extras off, only reminders about a time you set are sent. */
+const CORE_NUDGES: NudgeKind[] = ['leave_by', 'transition'];
 
 function kindLabel(kind: NudgeKind): string {
   if (kind === 'leave_by') return 'Time reminders';

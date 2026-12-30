@@ -35,7 +35,7 @@
         <ul class="mt-2 list-disc space-y-2 pl-5 text-[15px]">
           <li><strong>Capture, Now, Plan, Habits:</strong> nothing to any AI. The ranking and the Why now lines run on your device.</li>
           <li><strong>Polished Why now line:</strong> when AI is on, the title of your current item and its Why now line go to the AI to be reworded. Private items are never sent.</li>
-          <li><strong>Discuss:</strong> the conversation, today, the next three weeks of your plan, the heap, your open goals and up to eight things Cadence remembers that fit what you are saying. When it needs more, this device looks it up (more memories, the rest of your list, what you did lately, or two days of your calendar) and sends only what matches. The conversation itself is not stored. Private items and memories are never sent.</li>
+          <li><strong>Discuss:</strong> the conversation, today, the next three weeks of your plan, Later, your open goals and up to eight things Cadence remembers that fit what you are saying. When it needs more, this device looks it up (more memories, the rest of your list, what you did lately, or two days of your calendar) and sends only what matches. The conversation itself is not stored. Private items and memories are never sent.</li>
           <li><strong>AI wording and sorting (when used):</strong> only the few items it needs, sent to the AI provider to answer, on a paid plan with retention off where the provider allows. <strong>Private</strong> items are never included.</li>
           <li><strong>Analytics:</strong> none.</li>
         </ul>

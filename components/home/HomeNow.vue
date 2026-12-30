@@ -37,9 +37,9 @@
             <p v-if="density >= 2 && graph.rank.chain.length" class="mt-1 text-center text-xs text-stone-500 dark:text-slate-400">{{ graph.rank.chain.join(' · ') }}</p>
 
             <div v-if="graph.rank.offerShrinkParkKeep && !keepDismissed" class="mt-4 rounded-2xl bg-amber-50 p-3 text-center text-sm dark:bg-white/10">
-              <p>This has moved a few times. Send it to the heap, or keep it?</p>
+              <p>This has moved a few times. Move it to Later, or keep it?</p>
               <div class="mt-2 flex justify-center gap-2">
-                <button class="min-h-[44px] rounded-xl bg-white px-4 font-medium dark:bg-dusk" @click="onPark">To the heap</button>
+                <button class="min-h-[44px] rounded-xl bg-white px-4 font-medium dark:bg-dusk" @click="onPark">To Later</button>
                 <button class="min-h-[44px] rounded-xl bg-white px-4 font-medium dark:bg-dusk" @click="keepDismissed = true">Keep it</button>
               </div>
             </div>
@@ -63,7 +63,7 @@
               <button class="col-span-2 min-h-[44px] rounded-2xl bg-ember py-3.5 text-base font-semibold text-white shadow-sm active:scale-[.99]" @click="onStart">Start</button>
               <button class="min-h-[44px] rounded-2xl border border-ember/40 bg-white py-3 text-sm font-medium text-amber-900 dark:bg-transparent dark:text-peach" :aria-expanded="showStayOptions" @click="showStayOptions = !showStayOptions">Start with me</button>
               <button class="col-span-3 min-h-[44px] rounded-2xl bg-stone-100 py-3 text-sm font-medium dark:bg-white/10" @click="onNotNow">Not now</button>
-              <button class="col-span-3 -mt-1 min-h-[44px] text-sm text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" @click="onPark">or send it to the heap</button>
+              <button class="col-span-3 -mt-1 min-h-[44px] text-sm text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" @click="onPark">or move it to Later</button>
             </div>
 
             <div v-if="!started && showStayOptions" class="mt-4 rounded-2xl bg-stone-50 p-4 dark:bg-white/10">
@@ -106,9 +106,9 @@
           <template v-else>
             <h1 class="mt-2 text-center font-serif text-2xl">{{ graph.heap.length ? 'Nothing is queued for now' : 'You’re clear for now' }} 🌤</h1>
             <p class="mt-2 text-center text-stone-600 dark:text-slate-300">
-              {{ graph.heap.length ? 'Open Plan and put something from the heap on your stack.' : 'Nothing needs you. Capture anything that pops up with the + button, or hold it to talk.' }}
+              {{ graph.heap.length ? 'Open Week and give something from Later a day.' : 'Nothing needs you. Capture anything that pops up with the + button, or hold it to talk.' }}
             </p>
-            <button v-if="graph.heap.length" class="mx-auto mt-4 block min-h-[44px] rounded-2xl bg-ember px-5 text-sm font-semibold text-white" @click="$emit('open-plan')">Open Plan</button>
+            <button v-if="graph.heap.length" class="mx-auto mt-4 block min-h-[44px] rounded-2xl bg-ember px-5 text-sm font-semibold text-white" @click="$emit('open-plan')">Open Week</button>
           </template>
         </div>
 
@@ -124,7 +124,7 @@
       </li>
     </ol>
 
-    <button v-if="density >= 1" class="ml-8 mt-3 min-h-[44px] text-xs font-medium text-teal-700 underline dark:text-lavender" @click="$emit('open-plan')">The heap</button>
+    <button v-if="density >= 1" class="ml-8 mt-3 min-h-[44px] text-xs font-medium text-teal-700 underline dark:text-lavender" @click="$emit('open-plan')">Later</button>
   </section>
 </template>
 
@@ -282,7 +282,7 @@ function onDismissSlog() {
   slogDismissed.value = getSlogDismissed();
 }
 function onNotNow() { if (current.value) { graph.notNow(current.value.node.id); emit('said', 'Moved to later today.'); } }
-function onPark() { if (current.value) { graph.park(current.value.node.id); emit('said', 'Sent to the heap.'); } }
+function onPark() { if (current.value) { graph.park(current.value.node.id); emit('said', 'Moved to Later.'); } }
 
 function startStayWithMe(minutes: number) {
   stayWithMeInteracted.value = true;

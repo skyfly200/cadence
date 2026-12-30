@@ -14,17 +14,23 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
-const props = defineProps<{ open: boolean }>();
+const props = defineProps<{ open: boolean; extras?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
-const STEPS: { title: string; body: string; link?: string }[] = [
+type Step = { title: string; body: string; link?: string };
+const CORE_STEPS: Step[] = [
+  { title: 'Your whole day on one screen', body: 'Add what you want to do today and give each thing a length. The bar shows when the day is full.' },
+  { title: 'Everything else waits in Later', body: 'Pull something onto today when you are ready for it. What you do not finish is there again tomorrow.' },
+];
+const EXTRA_STEPS: Step[] = [
   { title: 'Say it, and it is kept', body: 'Tap the mic or type in the capture box. Whatever is on your mind is saved at once; sorting it out can wait.' },
-  { title: 'One thing at a time', body: 'Home shows a single card for what to do now, and a small strip of what is coming. "Not now" and "Park" are always fine; nothing is ever marked as failed.' },
+  { title: 'One thing at a time', body: 'Press Start on a task and it is the only thing on the screen. Moving it to tomorrow or to Later is always fine.' },
   { title: 'You choose what the AI sees', body: 'The AI is optional and can be switched off. Anything marked Private never leaves your device, and you can export or delete your data at any time.', link: '/privacy' },
 ];
+const STEPS = computed(() => (props.extras ? EXTRA_STEPS : CORE_STEPS));
 const step = ref(0);
 watch(() => props.open, (o) => { if (o) step.value = 0; });
-function next() { if (step.value < STEPS.length - 1) step.value += 1; else emit('close'); }
+function next() { if (step.value < STEPS.value.length - 1) step.value += 1; else emit('close'); }
 </script>

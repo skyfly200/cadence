@@ -46,6 +46,13 @@ Rebuilt from `docs/SPEC.md` section 13 (what shipped without being tried on a re
    - **Settings:** six groups that open and close; the tone dial, literal-only and playful switches change the reward lines; the AI switch matches the privacy page; Show the welcome and Classic view live under Display.
    - **Look:** the new teal app icon on the home screen, the lucide lens icons, and dark mode after the palette move to named colours.
 
+19. **Day screen (Dec 2026).** Cadence opens on Today; the extras are off until switched on at the top of Settings.
+   - **Adding:** "print the test plate 45 min" goes on today with its length; "call the shop tomorrow at 3pm" goes on tomorrow. On the phone the + button adds to today, or to Later from the Week.
+   - **Total:** it adds up as lengths are set; tapping the hours changes them; past them the bar turns orange and says by how much.
+   - **Calendar:** signed in with Google Calendar connected, today's events show beside the list; two at the same time sit side by side.
+   - **Next morning:** what was not finished is still on Today.
+   - **Extras:** switch them on and check Habits, Goals, the garden, Discuss and Go deeper are as they were, then off again. With them off, only time reminders arrive.
+
 ## Assumptions to confirm on real screens (SPEC 16)
 
 - The warm Now card accent on the cool base.

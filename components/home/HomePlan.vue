@@ -1,10 +1,10 @@
 <template>
   <section class="px-4 pt-4">
     <div class="flex items-center gap-2">
-      <h1 class="min-w-0 flex-1 text-xl font-semibold">Plan</h1>
-      <button :class="chip" @click="$emit('open-planning')">Planning session</button>
+      <h1 class="min-w-0 flex-1 text-xl font-semibold">Week</h1>
+      <button v-if="extras" :class="chip" @click="$emit('open-planning')">Planning session</button>
     </div>
-    <p class="text-sm text-slate-500 dark:text-slate-400">Tick to finish. Drag to a day, the heap, or into place within a day. Swipe a row to delete it (Undo brings it back).</p>
+    <p class="text-sm text-slate-500 dark:text-slate-400">Drag a task to another day, or to Later.</p>
 
     <form v-if="density >= 2" class="mt-3 flex gap-2" @submit.prevent="addEntry">
       <input
@@ -17,7 +17,6 @@
 
     <template v-if="graph.loaded">
       <!-- The Stack: every day, always there; empty days stay slim -->
-      <h2 class="mt-4 text-xs font-semibold uppercase tracking-widest text-teal-700 dark:text-lavender">Your stack</h2>
       <div class="lg:grid lg:grid-cols-2 lg:gap-x-3 xl:grid-cols-3">
       <div
         v-for="(day, i) in graph.stack" :key="day.key" :data-drop="day.key"
@@ -57,7 +56,7 @@
 
       <!-- The Heap: captured things not yet placed -->
       <div class="mt-6 flex items-center justify-between gap-2">
-        <h2 class="text-xs font-semibold uppercase tracking-widest text-teal-700 dark:text-lavender">The heap</h2>
+        <h2 class="text-xs font-semibold uppercase tracking-widest text-teal-700 dark:text-lavender">Later</h2>
         <div class="flex gap-2">
           <button v-if="density >= 2 && graph.heap.length" :class="chip" :disabled="tidying" @click="tidy"><Sparkles class="mr-1 inline size-4" />{{ tidying ? 'Looking…' : 'Tidy' }}</button>
           <button v-if="graph.heap.length && !sorting" :class="chip" @click="startSort">Sort</button>
@@ -81,13 +80,13 @@
       <div v-if="density >= 1 && graph.heap.length" class="mt-2 space-y-2">
         <div class="relative">
           <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-          <input v-model="view.query" type="search" placeholder="Search the heap" aria-label="Search the heap" :class="[field, 'w-full pl-9']" />
+          <input v-model="view.query" type="search" placeholder="Search Later" aria-label="Search Later" :class="[field, 'w-full pl-9']" />
         </div>
         <div v-if="density >= 2" class="flex flex-wrap gap-2">
-          <select v-model="view.sort" aria-label="Sort the heap" :class="field">
+          <select v-model="view.sort" aria-label="Sort Later" :class="field">
             <option v-for="o in HEAP_SORTS" :key="o.value" :value="o.value">Sort: {{ o.label }}</option>
           </select>
-          <select v-model="view.status" aria-label="Filter the heap" :class="field">
+          <select v-model="view.status" aria-label="Filter Later" :class="field">
             <option value="all">All</option><option value="ready">Ready</option><option value="blocked">Blocked</option><option value="backlog">Backlog</option>
           </select>
           <select v-model="view.tag" aria-label="Filter by tag" :class="field">
@@ -153,7 +152,7 @@
           </li>
         </ul>
         <p v-else-if="graph.heap.length" class="px-2 py-3 text-[15px] text-slate-500 dark:text-slate-400">Nothing matches.</p>
-        <p v-else class="px-2 py-3 text-[15px] text-slate-500 dark:text-slate-400">Heap is empty.</p>
+        <p v-else class="px-2 py-3 text-[15px] text-slate-500 dark:text-slate-400">Nothing in Later.</p>
       </div>
     </template>
   </section>
@@ -175,7 +174,7 @@ import type { LinkProposal } from '~/lib/home/proposals';
 import type { StackDay } from '~/lib/home/derive';
 import type { Density } from '~/lib/home/prefs';
 
-const props = defineProps<{ density: Density }>();
+const props = defineProps<{ density: Density; extras?: boolean }>();
 
 const emit = defineEmits<{ (e: 'said', msg: string): void; (e: 'edit', nodeId: string): void; (e: 'open-planning'): void }>();
 const graph = useGraphStore();
@@ -273,12 +272,12 @@ function drag(e: PointerEvent, id: string, title: string) {
   startDrag(e, {
     label: title,
     onDrop: (zone) => {
-      if (zone === 'heap') { if (!graph.heap.some((h) => h.id === id)) { graph.park(id); emit('said', 'Back in the heap.'); } }
+      if (zone === 'heap') { if (!graph.heap.some((h) => h.id === id)) { graph.park(id); emit('said', 'Moved to Later.'); } }
       else if (zone.startsWith('before:')) {
         const beforeId = zone.slice('before:'.length);
         const day = graph.stack.find((d) => d.items.some((i) => i.id === beforeId));
         if (day) { graph.plan(id, day.key, beforeId); emit('said', 'Moved.'); }
-      } else { graph.plan(id, zone); emit('said', 'Added to your stack.'); }
+      } else { graph.plan(id, zone); emit('said', 'Moved.'); }
     },
     onEnd: () => { dragging.value = false; },
   });
@@ -289,7 +288,7 @@ function done(id: string, on?: Date) {
   graph.finish(id, on);
   emit('said', reward('done', { slog: n?.kind === 'commitment' && n.slog }));
 }
-function toggleBacklog(id: string, on: boolean) { graph.setBacklog(id, on); emit('said', on ? 'Pushed down the heap.' : 'Back up.'); }
+function toggleBacklog(id: string, on: boolean) { graph.setBacklog(id, on); emit('said', on ? 'Pushed down.' : 'Back up.'); }
 function remove(id: string) { moreFor.value = null; graph.removeNode(id); emit('said', 'Deleted.'); }
 function swipe(e: PointerEvent, id: string) {
   const row = (e.currentTarget as HTMLElement).closest('li');

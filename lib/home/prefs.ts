@@ -4,6 +4,7 @@
  * break). Plain localStorage, wrapped so a blocked store never breaks Home.
  */
 import type { TimeFormat } from '~/lib/domain/clock';
+import { DAY_HOURS, DEFAULT_DAY_HOURS } from './day';
 import { cleanPlaylistMinutes, DEFAULT_MUSIC, providerById, type MusicConfig } from './music';
 import { DEFAULT_VOICE, type DelightState, type RewardPrefs, type VoicePrefs } from './rewards';
 import { recordSetting } from './signals-state';
@@ -27,6 +28,22 @@ export function getDensity(): Density {
   return v === 0 || v === 1 || v === 2 ? v : 1;
 }
 export function setDensity(d: Density): void { write(DENSITY_KEY, String(d)); }
+
+const EXTRAS_KEY = 'cadence:extras';
+/**
+ * Everything beyond planning the day: habits, goals, the garden, rewards, the AI chat, Go deeper and the
+ * Planning session. Off unless switched on in Settings; nothing is deleted while it is off.
+ */
+export function getExtrasOn(): boolean { return read(EXTRAS_KEY) === 'true'; }
+export function setExtrasOn(on: boolean): void { write(EXTRAS_KEY, String(on)); }
+
+const DAY_HOURS_KEY = 'cadence:dayHours';
+/** How many hours of tasks fill a day (the day screen measures the plan against it). */
+export function getDayHours(): number {
+  const v = Number(read(DAY_HOURS_KEY));
+  return DAY_HOURS.includes(v) ? v : DEFAULT_DAY_HOURS;
+}
+export function setDayHours(h: number): void { write(DAY_HOURS_KEY, String(h)); }
 
 /** True if the app has not been opened for two days or more (never on the very first open). */
 export function wasAway(now: Date = new Date()): boolean {

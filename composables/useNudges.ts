@@ -7,7 +7,7 @@ import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { getSupabase } from '~/lib/supabase';
 import { syncNudgesToQueue } from '~/lib/home/nudge-queue-sync';
 import { planNudges, planningDue, type Nudge, type NudgeSettings } from '~/lib/domain';
-import { addMentioned, getMentioned, getPlanningFinished, getPlanningNudged, getPlanningReminder, setPlanningNudged, speechLevel, toneLevel } from '~/lib/home/prefs';
+import { addMentioned, getExtrasOn, getMentioned, getPlanningFinished, getPlanningNudged, getPlanningReminder, setPlanningNudged, speechLevel, toneLevel } from '~/lib/home/prefs';
 import { recordNudge, recordSetting } from '~/lib/home/signals-state';
 import { showNotification } from '~/lib/notifications';
 import {
@@ -179,7 +179,9 @@ export function useNudges() {
 
     // The weekly Planning invitation is shown on this device once a week (its id carries the week).
     const nudgedPlanning = getPlanningNudged();
-    const planned = allPlanned.filter((n) => !(n.kind === 'planning' && n.id === nudgedPlanning));
+    // With the extras off only reminders about a time you set are left.
+    const extras = getExtrasOn();
+    const planned = allPlanned.filter((n) => !(n.kind === 'planning' && n.id === nudgedPlanning) && (extras || n.kind === 'leave_by' || n.kind === 'transition'));
 
     // Queue them for Web Push so they also arrive when the app is closed (signed-in only)
     const ids = new Set(planned.map((n) => n.id));
